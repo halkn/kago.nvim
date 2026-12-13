@@ -17,13 +17,11 @@ local M = {}
 ---@param actions kago.explorer.Actions
 function M.bind(buf, actions)
   local function map(key, callback, desc)
-    vim.keymap.set('n', key, callback, { buffer = buf, silent = true, desc = desc })
+    vim.keymap.set('n', key, callback, { buf = buf, silent = true, desc = desc })
   end
   map('j', 'j', 'Next entry')
   map('k', 'k', 'Previous entry')
-  for _, key in ipairs({ '<CR>', 'l' }) do
-    map(key, actions.accept, 'Open file or toggle directory')
-  end
+  map({ '<CR>', 'l' }, actions.accept, 'Open file or toggle directory')
   map('h', actions.collapse, 'Collapse directory or select parent')
   map('<BS>', actions.parent_root, 'Go to parent root')
   map('.', actions.set_root, 'Set explorer root')

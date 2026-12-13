@@ -151,15 +151,14 @@ end
 
 ---@param opts kago.surround.Setup?
 function M.setup(opts)
-  _G._kago_surround = M
   local mappings = opts and opts.mappings or {}
 
   if mappings.add and mappings.add ~= '' then
     vim.keymap.set('n', mappings.add, function()
       cache.add_char = nil
-      vim.o.operatorfunc = 'v:lua._kago_surround.add_op'
+      vim.o.operatorfunc = M.add_op
       return 'g@'
-    end, { expr = true, noremap = true })
+    end, { expr = true })
 
     vim.keymap.set('x', mappings.add, function()
       local char = vim.fn.getcharstr()
@@ -172,23 +171,23 @@ function M.setup(opts)
       local e_col = math.min(e[2] + 1, #e_line)
       vim.api.nvim_buf_set_text(0, e[1] - 1, e_col, e[1] - 1, e_col, { surr.close })
       vim.api.nvim_buf_set_text(0, s[1] - 1, s[2], s[1] - 1, s[2], { surr.open })
-    end, { noremap = true })
+    end)
   end
 
   if mappings.delete and mappings.delete ~= '' then
     vim.keymap.set('n', mappings.delete, function()
       cache.delete_char = nil
-      vim.o.operatorfunc = 'v:lua._kago_surround.delete_op'
+      vim.o.operatorfunc = M.delete_op
       return 'g@ '
-    end, { expr = true, noremap = true })
+    end, { expr = true })
   end
 
   if mappings.replace and mappings.replace ~= '' then
     vim.keymap.set('n', mappings.replace, function()
       cache.replace_old, cache.replace_new = nil, nil
-      vim.o.operatorfunc = 'v:lua._kago_surround.replace_op'
+      vim.o.operatorfunc = M.replace_op
       return 'g@ '
-    end, { expr = true, noremap = true })
+    end, { expr = true })
   end
 end
 

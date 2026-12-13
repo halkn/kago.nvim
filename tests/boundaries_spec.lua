@@ -22,7 +22,7 @@ end
 ---@return table<string, boolean>
 local function user_commands()
   local set = {}
-  for name in pairs(vim.api.nvim_get_commands({})) do
+  for name in pairs(vim.api.nvim_get_commands()) do
     set[name] = true
   end
   return set
@@ -43,6 +43,11 @@ local function added(before, after)
 end
 
 local original_commands = user_commands()
+---@type table<string, boolean>
+local original_globals = {}
+for name in pairs(_G) do
+  original_globals[name] = true
+end
 ---@type table<string, table<string, boolean>>
 local original_maps = {}
 for _, mode in ipairs(mapped_modes) do
@@ -139,6 +144,21 @@ describe('integration boundaries', function()
     end
   end)
 
+  it('leaves the global Lua namespace untouched', function()
+    setup_all()
+    surround.setup({ mappings = { add = 'za', delete = 'zd', replace = 'zr' } })
+    replace.setup({ mappings = { replace = 'zq' } })
+
+    local names = {}
+    for name in pairs(_G) do
+      if original_globals[name] == nil then
+        names[#names + 1] = name
+      end
+    end
+    table.sort(names)
+    eq({}, names, 'unexpected globals: ' .. table.concat(names, ', '))
+  end)
+
   it('surround accepts caller-defined mappings', function()
     surround.setup({ mappings = { add = 'za' } })
     scratch({ 'word' })
@@ -146,8 +166,6 @@ describe('integration boundaries', function()
     eq('"word"', vim.api.nvim_get_current_line())
   end)
 
-  -- zq rather than Q: Nvim maps Q in Visual mode by default, and overwriting it here
-  -- would leave the snapshots unable to tell a test fixture from a leak.
   it('replace accepts caller-defined mappings', function()
     replace.setup({ mappings = { replace = 'zq' } })
     scratch({ 'word' })

@@ -133,7 +133,7 @@ describe('explorer filter', function()
     local input_win = vim.api.nvim_get_current_win()
     eq('kago-explorer-filter', vim.bo[input].filetype)
     vim.api.nvim_buf_set_lines(input, 0, -1, false, { 'target' })
-    vim.api.nvim_exec_autocmds('TextChangedI', { buffer = input })
+    vim.api.nvim_exec_autocmds('TextChangedI', { buf = input })
     assert(
       vim.wait(5000, function()
         return row_for(buf, 'Target.lua') ~= nil

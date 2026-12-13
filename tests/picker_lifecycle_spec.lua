@@ -17,7 +17,7 @@ end
 local function query(text)
   local prompt = buffer_with_filetype('picker_prompt')
   vim.api.nvim_buf_set_lines(prompt, 0, -1, false, { '> ' .. text })
-  vim.api.nvim_exec_autocmds('TextChangedI', { buffer = prompt })
+  vim.api.nvim_exec_autocmds('TextChangedI', { buf = prompt })
 end
 
 local function lines()

@@ -33,15 +33,7 @@ local function ensure_children(node)
   node.children = {}
   local cwd = vim.uv.cwd()
   local abs = node.path == '.' and cwd or (cwd .. '/' .. node.path)
-  local handle = vim.uv.fs_scandir(abs)
-  if not handle then
-    return
-  end
-  while true do
-    local name, typ = vim.uv.fs_scandir_next(handle)
-    if not name then
-      break
-    end
+  for name, typ in vim.fs.dir(abs, { plain = true }) do
     local rel = node.path == '.' and name or (node.path .. '/' .. name)
     local is_dir = typ == 'directory'
     if typ == 'link' then
@@ -277,7 +269,7 @@ function source.on_open(ctx)
   end
 
   local buf = ctx.list_buf
-  local opts = { noremap = true, silent = true, buffer = buf }
+  local opts = { silent = true, buf = buf }
 
   vim.keymap.set('n', 'j', function()
     ctx.move_cursor(1)

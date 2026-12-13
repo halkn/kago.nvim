@@ -258,7 +258,7 @@ end
 
 function M.show_history()
   if #history == 0 then
-    vim.api.nvim_echo({ { 'No notification history', 'WarningMsg' } }, true, {})
+    vim.api.nvim_echo({ { 'No notification history', 'WarningMsg' } }, true)
     return
   end
 
@@ -291,7 +291,7 @@ function M.show_history()
     title = { { ' Notification History ', 'Title' } },
     title_pos = 'center',
   })
-  vim.keymap.set('n', 'q', '<cmd>close<CR>', { buffer = buf })
+  vim.keymap.set('n', 'q', '<cmd>close<CR>', { buf = buf })
 end
 
 ---@param opts kago.notify.Config?

@@ -170,7 +170,7 @@ local function notify_owns_title_highlights()
   for _, case in ipairs(cases) do
     vim.api.nvim_set_hl(0, case.title_hl, {})
   end
-  vim.api.nvim_exec_autocmds('ColorScheme', {})
+  vim.api.nvim_exec_autocmds('ColorScheme')
   for _, case in ipairs(cases) do
     local title_hl = vim.api.nvim_get_hl(0, { name = case.title_hl })
     local diagnostic_hl = vim.api.nvim_get_hl(0, { name = case.diagnostic_hl })
