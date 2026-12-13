@@ -1,14 +1,14 @@
-vim.opt.runtimepath = {
+vim.o.runtimepath = table.concat({
   vim.fn.getcwd(),
   vim.env.VIMRUNTIME,
   vim.fn.fnamemodify(vim.fn.resolve(vim.v.progpath), ':h:h') .. '/lib/nvim',
   vim.fn.getcwd() .. '/.deps/plenary.nvim',
-}
-vim.opt.shadafile = 'NONE'
-vim.opt.swapfile = false
-vim.opt.shell = '/bin/sh'
-vim.opt.packpath = ''
-vim.opt.loadplugins = false
+}, ',')
+vim.o.shadafile = 'NONE'
+vim.o.swapfile = false
+vim.o.shell = '/bin/sh'
+vim.o.packpath = ''
+vim.o.loadplugins = false
 vim.env.NVIM_LOG_FILE = '/dev/null'
 
 -- Luassert returns extra values from assert(value), breaking calls such as
