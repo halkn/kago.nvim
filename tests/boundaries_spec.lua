@@ -166,6 +166,8 @@ describe('integration boundaries', function()
     eq('"word"', vim.api.nvim_get_current_line())
   end)
 
+  -- zq rather than Q: Nvim maps Q in Visual mode by default, and overwriting it here
+  -- would leave the snapshots unable to tell a test fixture from a leak.
   it('replace accepts caller-defined mappings', function()
     replace.setup({ mappings = { replace = 'zq' } })
     scratch({ 'word' })

@@ -277,17 +277,26 @@ function Filter:open_input(parent, actions)
     finish()
     actions.confirm()
   end, { buf = buf, desc = 'Open selected explorer result' })
-  for delta, keys in pairs({ [1] = { '<C-n>', '<Down>' }, [-1] = { '<C-p>', '<Up>' } }) do
-    vim.keymap.set({ 'n', 'i' }, keys, function()
+  local function move(delta)
+    return function()
       self:read_input()
       if not self.loading then
         actions.move(delta)
       end
-    end, {
-      buf = buf,
-      desc = delta == 1 and 'Next explorer result' or 'Previous explorer result',
-    })
+    end
   end
+  vim.keymap.set(
+    { 'n', 'i' },
+    { '<C-n>', '<Down>' },
+    move(1),
+    { buf = buf, desc = 'Next explorer result' }
+  )
+  vim.keymap.set(
+    { 'n', 'i' },
+    { '<C-p>', '<Up>' },
+    move(-1),
+    { buf = buf, desc = 'Previous explorer result' }
+  )
   vim.api.nvim_create_autocmd({ 'TextChangedI', 'TextChanged' }, {
     buf = buf,
     callback = function()

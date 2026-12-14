@@ -19,9 +19,9 @@
 - 新規の runtime identifier は highlight なら `Kago<Module><Role>`、filetype なら
   `kago-<module>-<role>`、augroup・extmark namespace なら `kago_<module>_<role>` とする。
   role が不要なら省略する。
-- `operatorfunc` などの関数を受け取る option には Lua 関数を直接設定し、`v:lua` 経由で呼ぶための
-  global 変数を作らない。
   既存名はユーザー設定との接点として扱い、規則に揃えるためだけに改名しない。
+- module は global Lua 変数を定義しない。`operatorfunc` などの関数を受け取る option には
+  Lua 関数を直接設定し、`v:lua` 経由で呼ぶための global を作らない。
 
 ## 検証
 
