@@ -160,6 +160,7 @@ local function git_source_is_async()
 
   local ok, err = pcall(function()
     local delivered = false
+    ---@type kago.picker.Job?
     local handle = git.load(picker.config, { scope = 'branch' }, function()
       delivered = true
     end)
