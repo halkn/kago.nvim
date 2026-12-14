@@ -1,9 +1,14 @@
-vim.o.runtimepath = table.concat({
-  vim.fn.getcwd(),
-  vim.env.VIMRUNTIME,
-  vim.fn.fnamemodify(vim.fn.resolve(vim.v.progpath), ':h:h') .. '/lib/nvim',
-  vim.fn.getcwd() .. '/.deps/plenary.nvim',
-}, ',')
+vim.o.runtimepath = table.concat(
+  vim.tbl_map(function(path)
+    return vim.fn.escape(path, ',\\')
+  end, {
+    vim.fn.getcwd(),
+    assert(vim.env.VIMRUNTIME),
+    vim.fn.fnamemodify(vim.fn.resolve(vim.v.progpath), ':h:h') .. '/lib/nvim',
+    vim.fn.getcwd() .. '/.deps/plenary.nvim',
+  }),
+  ','
+)
 vim.o.shadafile = 'NONE'
 vim.o.swapfile = false
 vim.o.shell = '/bin/sh'

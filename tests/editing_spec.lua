@@ -138,6 +138,20 @@ describe('editing mappings', function()
     eq({ 'one', 'two', 'target', 'one', 'two' }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
   end)
 
+  it('yankring show keeps a blank last line of a linewise entry', function()
+    local original_select = vim.ui.select
+    vim.ui.select = function(items, _, on_choice)
+      on_choice(items[1], 1)
+    end
+    scratch({ 'a', '', 'target' })
+    vim.cmd('normal! yj')
+    vim.api.nvim_win_set_cursor(0, { 3, 0 })
+    local ok, err = pcall(yankring.show)
+    vim.ui.select = original_select
+    assert(ok, err)
+    eq({ 'a', '', 'target', 'a', '' }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+  end)
+
   it('yankring cycles multibyte text', function()
     scratch({ 'xyz', 'あい', 'target' })
     vim.cmd('normal! y$')

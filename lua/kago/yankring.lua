@@ -185,7 +185,12 @@ function M.show()
     if not entry then
       return
     end
-    vim.api.nvim_put(entry.regcontents, entry.regtype, true, true)
+    vim.api.nvim_put(
+      vim.split(entry.regcontents, '\n', { plain = true }),
+      entry.regtype,
+      true,
+      true
+    )
   end)
 end
 
