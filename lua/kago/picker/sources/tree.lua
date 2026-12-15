@@ -33,7 +33,12 @@ local function ensure_children(node)
   node.children = {}
   local cwd = vim.uv.cwd()
   local abs = node.path == '.' and cwd or (cwd .. '/' .. node.path)
-  for name, typ in vim.fs.dir(abs, { plain = true }) do
+  for name, typ, err in vim.fs.dir(abs, { err = true, plain = true }) do
+    ---@cast err string?
+    if err then
+      vim.notify('tree: ' .. err, vim.log.levels.WARN)
+      break
+    end
     local rel = node.path == '.' and name or (node.path .. '/' .. name)
     local is_dir = typ == 'directory'
     if typ == 'link' then
