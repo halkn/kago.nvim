@@ -92,6 +92,13 @@ describe('editing mappings', function()
     eq('alpha alpha', vim.api.nvim_get_current_line())
   end)
 
+  it('replace inserts a linewise register in place of a characterwise motion', function()
+    scratch({ 'alpha beta' })
+    vim.fn.setreg('"', 'foo', 'V')
+    feed('Riw')
+    eq({ 'foo beta' }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+  end)
+
   it('replace uses a visual selection', function()
     scratch({ 'alpha beta' })
     vim.cmd('normal! 0v$')
