@@ -16,24 +16,15 @@ function M.collect(state, on_error)
     if search and filtering then
       children = search.children[path] or {}
     else
-      local handle, err = vim.uv.fs_scandir(path)
-      if not handle then
-        on_error(err)
-        return
-      end
-      while true do
-        local name, kind = vim.uv.fs_scandir_next(handle)
-        if not name then
-          break
+      for name, kind, err in vim.fs.dir(path, { err = true, plain = true }) do
+        ---@cast err string?
+        if err then
+          on_error(err)
+          return
         end
         if state.hidden or name:sub(1, 1) ~= '.' then
-          local child_path = vim.fs.joinpath(path, name)
-          if not kind then
-            local stat = vim.uv.fs_lstat(child_path)
-            kind = stat and stat.type or 'unknown'
-          end
           children[#children + 1] = {
-            path = child_path,
+            path = vim.fs.joinpath(path, name),
             name = name,
             dir = kind == 'directory',
             link = kind == 'link',

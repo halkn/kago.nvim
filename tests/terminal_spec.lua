@@ -5,7 +5,7 @@ local eq = require('luassert').same
 local terminal = require('kago.terminal')
 
 -- Asking the probe instead of kago.terminal keeps a refused spawn (E903) the only reason to go
--- pending, so every toggle error stays a failure. nvim 0.12.5 segfaults on exit once forkpty has
+-- pending, so every toggle error stays a failure. nvim 0.13.0 segfaults on exit once forkpty has
 -- been refused, hence the child process and the marker rather than its exit code.
 ---@return boolean
 local function pty_available()

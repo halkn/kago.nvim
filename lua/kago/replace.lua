@@ -16,35 +16,25 @@ function M.op(type)
   else
     local s = vim.api.nvim_buf_get_mark(0, '[')
     local e = vim.api.nvim_buf_get_mark(0, ']')
-    -- getreg() without the list argument always returns a string.
-    local contents = vim.fn.getreg(reg) --[[@as string]]
-    vim.api.nvim_buf_set_text(
-      0,
-      s[1] - 1,
-      s[2],
-      e[1] - 1,
-      e[2] + 1,
-      vim.split(contents, '\n', { plain = true })
-    )
+    vim.api.nvim_buf_set_text(0, s[1] - 1, s[2], e[1] - 1, e[2] + 1, vim.fn.getreg(reg))
   end
 end
 
 ---@param opts kago.replace.Setup?
 function M.setup(opts)
-  _G._kago_replace_op = M.op
   local mappings = opts and opts.mappings or {}
   if mappings.replace and mappings.replace ~= '' then
     vim.keymap.set('n', mappings.replace, function()
-      vim.o.operatorfunc = 'v:lua._kago_replace_op'
+      vim.o.operatorfunc = M.op
       return 'g@'
-    end, { expr = true, noremap = true })
+    end, { expr = true })
     vim.keymap.set('x', mappings.replace, function()
       local reg = vim.v.register ~= '' and vim.v.register or '"'
       local saved, saved_type = vim.fn.getreg(reg, 1, true), vim.fn.getregtype(reg)
       vim.cmd('normal! "_d')
       vim.fn.setreg(reg, saved, saved_type)
       vim.cmd('normal! P')
-    end, { noremap = true })
+    end)
   end
 end
 

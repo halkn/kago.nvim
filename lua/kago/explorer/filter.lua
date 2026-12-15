@@ -263,9 +263,12 @@ function Filter:open_input(parent, actions)
       vim.api.nvim_set_current_win(parent)
     end
   end
-  for _, key in ipairs({ '<Esc>', '<C-c>' }) do
-    vim.keymap.set({ 'n', 'i' }, key, finish, { buffer = buf, desc = 'Return to explorer results' })
-  end
+  vim.keymap.set(
+    { 'n', 'i' },
+    { '<Esc>', '<C-c>' },
+    finish,
+    { buf = buf, desc = 'Return to explorer results' }
+  )
   vim.keymap.set({ 'n', 'i' }, '<CR>', function()
     self:read_input()
     if self.loading or self.error or (self.query ~= '' and self.count == 0) then
@@ -273,22 +276,29 @@ function Filter:open_input(parent, actions)
     end
     finish()
     actions.confirm()
-  end, { buffer = buf, desc = 'Open selected explorer result' })
-  for key, delta in pairs({ ['<C-n>'] = 1, ['<Down>'] = 1, ['<C-p>'] = -1, ['<Up>'] = -1 }) do
-    vim.keymap.set(
-      { 'n', 'i' },
-      key,
-      function()
-        self:read_input()
-        if not self.loading then
-          actions.move(delta)
-        end
-      end,
-      { buffer = buf, desc = delta == 1 and 'Next explorer result' or 'Previous explorer result' }
-    )
+  end, { buf = buf, desc = 'Open selected explorer result' })
+  local function move(delta)
+    return function()
+      self:read_input()
+      if not self.loading then
+        actions.move(delta)
+      end
+    end
   end
+  vim.keymap.set(
+    { 'n', 'i' },
+    { '<C-n>', '<Down>' },
+    move(1),
+    { buf = buf, desc = 'Next explorer result' }
+  )
+  vim.keymap.set(
+    { 'n', 'i' },
+    { '<C-p>', '<Up>' },
+    move(-1),
+    { buf = buf, desc = 'Previous explorer result' }
+  )
   vim.api.nvim_create_autocmd({ 'TextChangedI', 'TextChanged' }, {
-    buffer = buf,
+    buf = buf,
     callback = function()
       self.input_tick = self.input_tick + 1
       local tick = self.input_tick
@@ -300,7 +310,7 @@ function Filter:open_input(parent, actions)
     end,
   })
   vim.api.nvim_create_autocmd('WinLeave', {
-    buffer = buf,
+    buf = buf,
     once = true,
     callback = function()
       vim.schedule(function()

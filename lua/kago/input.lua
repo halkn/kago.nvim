@@ -53,7 +53,7 @@ function M.input(opts, on_confirm)
   end
 
   vim.api.nvim_create_autocmd({ 'WinLeave', 'BufLeave' }, {
-    buffer = buf,
+    buf = buf,
     once = true,
     callback = function()
       vim.schedule(function()
@@ -62,17 +62,13 @@ function M.input(opts, on_confirm)
     end,
   })
 
-  local map_opts = { noremap = true, silent = true, buffer = buf }
+  local map_opts = { silent = true, buf = buf }
 
   vim.keymap.set('i', '<CR>', function()
     finish(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or '')
   end, map_opts)
 
-  vim.keymap.set({ 'i', 'n' }, '<Esc>', function()
-    finish(nil)
-  end, map_opts)
-
-  vim.keymap.set({ 'i', 'n' }, '<C-c>', function()
+  vim.keymap.set({ 'i', 'n' }, { '<Esc>', '<C-c>' }, function()
     finish(nil)
   end, map_opts)
 

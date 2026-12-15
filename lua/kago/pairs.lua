@@ -119,7 +119,7 @@ function M.setup(opts)
   M.config.pairs = mappings.pairs or {}
   M.config.quotes = mappings.quotes or {}
 
-  local map_opts = { expr = true, noremap = true }
+  local map_opts = { expr = true }
 
   for open, close in pairs(M.config.pairs) do
     vim.keymap.set('i', open, function()

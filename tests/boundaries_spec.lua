@@ -22,7 +22,7 @@ end
 ---@return table<string, boolean>
 local function user_commands()
   local set = {}
-  for name in pairs(vim.api.nvim_get_commands({})) do
+  for name in pairs(vim.api.nvim_get_commands()) do
     set[name] = true
   end
   return set
@@ -43,6 +43,11 @@ local function added(before, after)
 end
 
 local original_commands = user_commands()
+---@type table<string, boolean>
+local original_globals = {}
+for name in pairs(_G) do
+  original_globals[name] = true
+end
 ---@type table<string, table<string, boolean>>
 local original_maps = {}
 for _, mode in ipairs(mapped_modes) do
@@ -101,7 +106,18 @@ local function scratch(lines)
 end
 
 describe('integration boundaries', function()
-  after_each(restore_globals)
+  -- Every spec, including those that run caller-defined mappings, must leave _G as it was.
+  after_each(function()
+    restore_globals()
+    local names = {}
+    for name in pairs(_G) do
+      if original_globals[name] == nil then
+        names[#names + 1] = name
+      end
+    end
+    table.sort(names)
+    eq({}, names, 'unexpected globals: ' .. table.concat(names, ', '))
+  end)
 
   it('leaves providers and entrypoint mappings to the caller', function()
     assert(rawequal(vim.ui.input, original_input))

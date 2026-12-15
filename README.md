@@ -5,7 +5,7 @@ enable only the modules and integrations you want.
 
 ## Quick start
 
-Neovim 0.12 or newer is required. With `vim.pack`, add the plugin before requiring a module:
+Neovim 0.13 or newer is required. With `vim.pack`, add the plugin before requiring a module:
 
 ```lua
 vim.pack.add({ { src = 'https://github.com/halkn/kago.nvim' } })
@@ -40,6 +40,7 @@ loading or setting up unrelated `kago.*` modules.
 
 Modules do not replace `vim.ui.input`, `vim.ui.select` or `vim.notify`, and they do not create user
 commands. Loading a module or calling `setup()` without `mappings` does not add global mappings.
+Modules do not define global Lua variables.
 Editing modules install only mappings supplied through `setup({ mappings = ... })`. Modules own the
 buffer-local mappings and autocmds needed for their own UI.
 

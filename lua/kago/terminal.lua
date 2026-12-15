@@ -90,8 +90,8 @@ local function start_terminal(buf)
   vim.api.nvim_buf_call(buf, function()
     vim.cmd.terminal()
   end)
-  vim.keymap.set('n', 'q', hide, { buffer = buf })
-  vim.keymap.set('t', '<Esc>', '<C-\\><C-n>', { buffer = buf })
+  vim.keymap.set('n', 'q', hide, { buf = buf })
+  vim.keymap.set('t', '<Esc>', '<C-\\><C-n>', { buf = buf })
 end
 
 function M.toggle()

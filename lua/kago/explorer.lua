@@ -225,7 +225,7 @@ local function accept(state)
   then
     vim.cmd('rightbelow vnew')
     target = vim.api.nvim_get_current_win()
-    vim.api.nvim_win_set_width(assert(state.win), 32)
+    vim.api.nvim_win_resize(assert(state.win), 32, -1)
   end
   state.target = target
   vim.api.nvim_set_current_win(target)
@@ -472,7 +472,7 @@ function M.setup()
       for _, state in pairs(states) do
         local input_win = state and state.filter and state.filter.input_win
         if state and visible(state) and input_win and vim.api.nvim_win_is_valid(input_win) then
-          vim.api.nvim_win_set_width(input_win, vim.api.nvim_win_get_width(assert(state.win)))
+          vim.api.nvim_win_resize(input_win, vim.api.nvim_win_get_width(assert(state.win)), -1)
         end
         update_preview(state)
       end

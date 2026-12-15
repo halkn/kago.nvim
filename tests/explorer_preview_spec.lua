@@ -34,7 +34,7 @@ local function select(name)
   for row, line in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do
     if row > 1 and line:find(name, 1, true) then
       vim.api.nvim_win_set_cursor(0, { row, 0 })
-      vim.api.nvim_exec_autocmds('CursorMoved', {})
+      vim.api.nvim_exec_autocmds('CursorMoved')
       return
     end
   end
@@ -197,7 +197,7 @@ describe('explorer preview', function()
     assert(not preview_win(), 'late callback reopened hidden preview')
     p:update(parent, entry('b.txt'))
     win = wait_preview()
-    vim.api.nvim_win_set_width(parent, 85)
+    vim.api.nvim_win_resize(parent, 85, -1)
     p:update(parent, entry('b.txt'))
     assert(not preview_win(), 'preview should hide when there is not enough space')
     p:hide()

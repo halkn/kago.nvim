@@ -160,6 +160,7 @@ local function git_source_is_async()
 
   local ok, err = pcall(function()
     local delivered = false
+    ---@type kago.picker.Job?
     local handle = git.load(picker.config, { scope = 'branch' }, function()
       delivered = true
     end)
@@ -269,7 +270,7 @@ describe('picker', function()
     vim.wait(100)
     local prompt = vim.api.nvim_get_current_buf()
     vim.api.nvim_buf_set_lines(prompt, 0, -1, false, { '> second' })
-    vim.api.nvim_exec_autocmds('TextChangedI', { buffer = prompt })
+    vim.api.nvim_exec_autocmds('TextChangedI', { buf = prompt })
     vim.wait(50)
     feed('i<CR>')
     vim.wait(100)

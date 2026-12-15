@@ -335,14 +335,14 @@ local source_keymap_lhs = {}
 local function set_source_keymaps(source)
   if state.prompt_buf and vim.api.nvim_buf_is_valid(state.prompt_buf) then
     for _, lhs in ipairs(source_keymap_lhs) do
-      pcall(vim.keymap.del, 'i', lhs, { buffer = state.prompt_buf })
+      pcall(vim.keymap.del, 'i', lhs, { buf = state.prompt_buf })
     end
   end
   source_keymap_lhs = {}
   if not source.keymaps then
     return
   end
-  local opts = { noremap = true, silent = true, buffer = state.prompt_buf }
+  local opts = { silent = true, buf = state.prompt_buf }
   for lhs, callback in pairs(source.keymaps) do
     vim.keymap.set('i', lhs, function()
       callback(build_source_context())
@@ -409,7 +409,7 @@ local function setup_autocmds()
   state.augroup = vim.api.nvim_create_augroup('kago_picker', { clear = true })
   vim.api.nvim_create_autocmd({ 'TextChangedI', 'TextChanged' }, {
     group = state.augroup,
-    buffer = state.prompt_buf,
+    buf = state.prompt_buf,
     callback = on_query_change,
   })
   vim.api.nvim_create_autocmd('WinLeave', {
@@ -429,7 +429,7 @@ local function setup_autocmds()
   })
   vim.api.nvim_create_autocmd('CursorMoved', {
     group = state.augroup,
-    buffer = state.list_buf,
+    buf = state.list_buf,
     callback = function()
       if state.on_cursor_moved and state.list_win and vim.api.nvim_win_is_valid(state.list_win) then
         state.on_cursor_moved(vim.api.nvim_win_get_cursor(state.list_win)[1])
@@ -439,17 +439,11 @@ local function setup_autocmds()
 end
 
 local function set_prompt_keymaps()
-  local opts = { noremap = true, silent = true, buffer = state.prompt_buf }
-  vim.keymap.set('i', '<C-n>', function()
+  local opts = { silent = true, buf = state.prompt_buf }
+  vim.keymap.set('i', { '<C-n>', '<Down>' }, function()
     ui.move_cursor(state, 1, update_preview)
   end, opts)
-  vim.keymap.set('i', '<Down>', function()
-    ui.move_cursor(state, 1, update_preview)
-  end, opts)
-  vim.keymap.set('i', '<C-p>', function()
-    ui.move_cursor(state, -1, update_preview)
-  end, opts)
-  vim.keymap.set('i', '<Up>', function()
+  vim.keymap.set('i', { '<C-p>', '<Up>' }, function()
     ui.move_cursor(state, -1, update_preview)
   end, opts)
   vim.keymap.set('i', '<CR>', accept, opts)
@@ -467,8 +461,7 @@ local function set_prompt_keymaps()
     end
   end, opts)
   vim.keymap.set('i', '<C-c>', M.close, opts)
-  vim.keymap.set('n', '<Esc>', M.close, opts)
-  vim.keymap.set('n', '<C-c>', M.close, opts)
+  vim.keymap.set('n', { '<Esc>', '<C-c>' }, M.close, opts)
   vim.keymap.set('i', '<C-b>', '<Left>', opts)
   vim.keymap.set('i', '<C-f>', '<Right>', opts)
   vim.keymap.set('i', '<C-a>', '<Home>', opts)

@@ -38,7 +38,7 @@ global `assert` type into plugin code.
 ## CI and terminal tests
 
 CI runs `make check` with stable Neovim and `make test` with the minimum supported version,
-Neovim 0.12.0.
+Neovim 0.13.0.
 
 The terminal spec requires a PTY. `tests/pty_probe.lua` detects whether the local environment can
 spawn one; when it cannot, that spec is reported pending. CI sets `KAGO_TEST_REQUIRE_PTY=1` so a
