@@ -106,7 +106,18 @@ local function scratch(lines)
 end
 
 describe('integration boundaries', function()
-  after_each(restore_globals)
+  -- Every spec, including those that run caller-defined mappings, must leave _G as it was.
+  after_each(function()
+    restore_globals()
+    local names = {}
+    for name in pairs(_G) do
+      if original_globals[name] == nil then
+        names[#names + 1] = name
+      end
+    end
+    table.sort(names)
+    eq({}, names, 'unexpected globals: ' .. table.concat(names, ', '))
+  end)
 
   it('leaves providers and entrypoint mappings to the caller', function()
     assert(rawequal(vim.ui.input, original_input))
@@ -142,21 +153,6 @@ describe('integration boundaries', function()
       local lhs = added(original_maps[mode], global_lhs(mode))
       eq({}, lhs, ('unexpected %s mappings: %s'):format(mode, table.concat(lhs, ', ')))
     end
-  end)
-
-  it('leaves the global Lua namespace untouched', function()
-    setup_all()
-    surround.setup({ mappings = { add = 'za', delete = 'zd', replace = 'zr' } })
-    replace.setup({ mappings = { replace = 'zq' } })
-
-    local names = {}
-    for name in pairs(_G) do
-      if original_globals[name] == nil then
-        names[#names + 1] = name
-      end
-    end
-    table.sort(names)
-    eq({}, names, 'unexpected globals: ' .. table.concat(names, ', '))
   end)
 
   it('surround accepts caller-defined mappings', function()
