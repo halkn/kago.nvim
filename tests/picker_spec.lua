@@ -235,6 +235,35 @@ describe('picker', function()
     end)
   end
 
+  it('tree source reports a directory it cannot read', function()
+    local dir = tempname()
+    vim.fn.mkdir(dir, 'p')
+    local cwd = assert(vim.uv.cwd())
+    local original_notify = vim.notify
+    ---@type string[]
+    local messages = {}
+    vim.notify = function(msg)
+      messages[#messages + 1] = msg
+    end
+    vim.fn.chdir(dir)
+    -- Execute-only keeps the directory usable as cwd while refusing to list it.
+    vim.uv.fs_chmod(dir, assert(tonumber('111', 8)))
+    local ok, err = pcall(function()
+      picker.open('tree')
+      vim.wait(100)
+      picker.close()
+    end)
+    vim.uv.fs_chmod(dir, assert(tonumber('755', 8)))
+    vim.fn.chdir(cwd)
+    vim.notify = original_notify
+    assert(ok, err)
+    local reported = false
+    for _, msg in ipairs(messages) do
+      reported = reported or msg:find('^tree: ') ~= nil
+    end
+    assert(reported, 'unreadable directory must be reported, got: ' .. vim.inspect(messages))
+  end)
+
   it('cancels select exactly once', function()
     local cancelled = {}
     picker.ui_select({ 'a', 'b' }, { prompt = 'module test' }, function(value)
