@@ -1,5 +1,4 @@
----@type fun(expected: any, actual: any, message?: string)
-local eq = require('luassert').same
+local eq = require('mini.test').expect.equality
 
 local git = require('kago.explorer.git')
 local explorer = require('kago.explorer')
