@@ -191,11 +191,10 @@ local function change_root(state, path)
   return true
 end
 
--- Expands the directories from below the root down to path.
 ---@param state kago.explorer.State
 ---@param path string
----@return boolean # false when path is outside the root
-local function expand_to(state, path)
+---@return boolean under_root
+local function expand_if_under_root(state, path)
   local dirs = {}
   while path ~= state.root do
     dirs[#dirs + 1] = path
@@ -220,7 +219,7 @@ local function accept(state)
   if entry.dir then
     if state.filter and state.filter.query ~= '' then
       reset_filter(state)
-      expand_to(state, entry.path)
+      expand_if_under_root(state, entry.path)
       state.selected = entry.path
       render(state)
       return
@@ -356,7 +355,7 @@ function M.open(opts)
       return
     end
     local file = vim.api.nvim_buf_get_name(0)
-    if expand_to(state, vim.fs.dirname(file)) then
+    if expand_if_under_root(state, vim.fs.dirname(file)) then
       state.selected = file
     end
     states[tab] = state

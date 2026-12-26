@@ -43,6 +43,17 @@ function M.render_git(state)
   end
 end
 
+---@param rows table<string, integer?>
+---@param path string
+---@return integer
+local function nearest_visible_row(rows, path)
+  local row = rows[path]
+  for parent in vim.fs.parents(path) do
+    row = row or rows[parent]
+  end
+  return row or 1
+end
+
 ---@param state kago.explorer.State
 function M.render(state)
   local buf, win = assert(state.buf), assert(state.win)
@@ -95,12 +106,7 @@ function M.render(state)
       hl_group = highlight.hl,
     })
   end
-  -- The selected path may be gone or collapsed: fall back to its closest visible ancestor.
-  local row = rows[state.selected]
-  for parent in vim.fs.parents(state.selected) do
-    row = row or rows[parent]
-  end
-  vim.api.nvim_win_set_cursor(win, { row or 1, 0 })
+  vim.api.nvim_win_set_cursor(win, { nearest_visible_row(rows, state.selected), 0 })
   M.render_git(state)
 end
 

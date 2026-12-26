@@ -101,15 +101,14 @@ local function calc_delete_range(pos, char)
 end
 
 ---@param char string
----@param s_row integer 1-based, like the rows of nvim_buf_get_mark()
+---@param s_row integer
 ---@param s_col integer
 ---@param e_row integer
 ---@param e_col integer
 local function add_around(char, s_row, s_col, e_row, e_col)
   local surr = get_surround(char)
-  -- Insert right to left; the opening insert would shift the closing column.
-  vim.api.nvim_buf_set_text(0, e_row - 1, e_col, e_row - 1, e_col, { surr.close })
-  vim.api.nvim_buf_set_text(0, s_row - 1, s_col, s_row - 1, s_col, { surr.open })
+  vim.api.nvim_buf_set_text(0, e_row, e_col, e_row, e_col, { surr.close })
+  vim.api.nvim_buf_set_text(0, s_row, s_col, s_row, s_col, { surr.open })
 end
 
 ---@param char string
@@ -137,9 +136,9 @@ M.add_op = function(type)
   local e = vim.api.nvim_buf_get_mark(0, ']')
   if type == 'line' then
     local e_line = vim.api.nvim_buf_get_lines(0, e[1] - 1, e[1], false)[1]
-    add_around(char, s[1], 0, e[1], #e_line)
+    add_around(char, s[1] - 1, 0, e[1] - 1, #e_line)
   else
-    add_around(char, s[1], s[2], e[1], e[2] + 1)
+    add_around(char, s[1] - 1, s[2], e[1] - 1, e[2] + 1)
   end
 end
 
@@ -175,7 +174,7 @@ function M.setup(opts)
       local s = vim.api.nvim_buf_get_mark(0, '<')
       local e = vim.api.nvim_buf_get_mark(0, '>')
       local e_line = vim.api.nvim_buf_get_lines(0, e[1] - 1, e[1], false)[1] or ''
-      add_around(char, s[1], s[2], e[1], math.min(e[2] + 1, #e_line))
+      add_around(char, s[1] - 1, s[2], e[1] - 1, math.min(e[2] + 1, #e_line))
     end)
   end
 

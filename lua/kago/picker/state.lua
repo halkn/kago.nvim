@@ -36,9 +36,8 @@ function M.new()
   }
 end
 
--- Drops the current items and outdates every load that has not delivered yet.
 ---@param state kago.picker.State
-function M.begin(state)
+function M.discard_items_and_loads(state)
   state.generation = state.generation + 1
   state.all_items = {}
   state.filtered = {}
@@ -113,7 +112,7 @@ function M.cleanup(state)
   state.prompt_win, state.list_win, state.preview_win = nil, nil, nil
   state.prompt_buf, state.list_buf, state.preview_buf = nil, nil, nil
 
-  M.begin(state)
+  M.discard_items_and_loads(state)
   state.source_def = nil
   state.source_opts = {}
   state.use_preview = false

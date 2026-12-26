@@ -27,16 +27,12 @@ M.config = {
   max_size = 30,
 }
 
--- <C-p>/<C-n> undo the last paste and redo it with another entry, so the shape of
--- that paste has to outlive it. Undo is used instead of deleting the pasted range
--- because a byte range cannot express linewise or blockwise registers, and
--- computing its end from `'[`/`']` splits multibyte characters.
 ---@class kago.yankring.LastPaste
----@field tick integer b:changedtick right after the paste
----@field cursor [integer, integer] { row, col } before the paste, 1-indexed row
----@field seq integer undo sequence number before the paste
----@field after boolean p (true) or P (false)
----@field gp boolean leave the cursor past the pasted text
+---@field cursor_before [integer, integer]
+---@field undo_seq_before integer
+---@field changedtick_after integer
+---@field key 'p'|'P'
+---@field cursor_to_end boolean
 ---@field count integer
 
 ---@type kago.yankring.LastPaste?
@@ -93,7 +89,7 @@ local function add(entry)
   end
 end
 
-local function put(entry, after, gp, count)
+local function put(entry, key, cursor_to_end, count)
   local cursor = vim.api.nvim_win_get_cursor(0)
   -- Closes the pending undo block so the paste becomes a state of its own.
   -- Without it a paste issued in the same block as the preceding edit cannot be
@@ -104,50 +100,50 @@ local function put(entry, after, gp, count)
   local seq = vim.fn.undotree().seq_cur
 
   vim.fn.setreg('"', entry.regcontents, entry.regtype)
-  vim.cmd('normal! ' .. count .. (after and 'p' or 'P'))
+  vim.cmd('normal! ' .. count .. key)
 
   last_paste = {
-    tick = vim.b.changedtick,
-    cursor = cursor,
-    seq = seq,
-    after = after,
-    gp = gp,
+    cursor_before = cursor,
+    undo_seq_before = seq,
+    changedtick_after = vim.b.changedtick,
+    key = key,
+    cursor_to_end = cursor_to_end,
     count = count,
   }
 
   highlight_paste()
 
-  if gp then
+  if cursor_to_end then
     local e = vim.api.nvim_buf_get_mark(0, ']')
     vim.api.nvim_win_set_cursor(0, { e[1], e[2] })
   end
 end
 
-local function paste(after, gp)
+local function paste(key, cursor_to_end)
   local register = vim.v.register
   local count = vim.v.count1
   local entry = ring[1]
 
   -- An explicit register asks for that register, not for the ring.
   if register ~= '"' or not entry then
-    vim.cmd('normal! ' .. count .. '"' .. register .. (after and 'p' or 'P'))
+    vim.cmd('normal! ' .. count .. '"' .. register .. key)
     return
   end
 
   ring_idx = 1
-  put(entry, after, gp, count)
+  put(entry, key, cursor_to_end, count)
 end
 
 local function cycle(delta)
   local last = last_paste
-  if not last or last.tick ~= vim.b.changedtick or #ring == 0 then
+  if not last or last.changedtick_after ~= vim.b.changedtick or #ring == 0 then
     return
   end
   ring_idx = (ring_idx + delta - 1) % #ring + 1
 
-  vim.cmd('silent! undo ' .. last.seq)
-  vim.api.nvim_win_set_cursor(0, last.cursor)
-  put(ring[ring_idx], last.after, last.gp, last.count)
+  vim.cmd('silent! undo ' .. last.undo_seq_before)
+  vim.api.nvim_win_set_cursor(0, last.cursor_before)
+  put(ring[ring_idx], last.key, last.cursor_to_end, last.count)
 end
 
 function M.show()
@@ -200,10 +196,10 @@ function M.setup(opts)
       vim.keymap.set(modes, lhs, rhs, { silent = true })
     end
   end
-  local function map_paste(lhs, after, gp)
+  local function map_paste(lhs, key, cursor_to_end)
     -- x rather than v: in select mode p replaces the selection with a literal "p".
     map({ 'n', 'x' }, lhs, function()
-      paste(after, gp)
+      paste(key, cursor_to_end)
     end)
   end
   local function map_cycle(lhs, delta)
@@ -212,10 +208,10 @@ function M.setup(opts)
     end)
   end
 
-  map_paste(mappings.paste_after, true, false)
-  map_paste(mappings.paste_before, false, false)
-  map_paste(mappings.paste_after_end, true, true)
-  map_paste(mappings.paste_before_end, false, true)
+  map_paste(mappings.paste_after, 'p', false)
+  map_paste(mappings.paste_before, 'P', false)
+  map_paste(mappings.paste_after_end, 'p', true)
+  map_paste(mappings.paste_before_end, 'P', true)
   map_cycle(mappings.cycle_prev, -1)
   map_cycle(mappings.cycle_next, 1)
   map('n', mappings.show, M.show)

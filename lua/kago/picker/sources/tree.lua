@@ -9,14 +9,14 @@ local source = {
   footer = '<C-t>: files',
 }
 
----@class kago.picker.TreeState
+---@class kago.picker.TreeSession
 ---@field root kago.picker.TreeNode
 ---@field open_dirs table<string, boolean?>
 ---@field all_files kago.picker.Item[]?
 ---@field nav_mode boolean
 
----@return kago.picker.TreeState
-local function new_state()
+---@return kago.picker.TreeSession
+local function new_session()
   return {
     root = { name = '.', path = '.', is_dir = true },
     open_dirs = {},
@@ -24,8 +24,7 @@ local function new_state()
   }
 end
 
--- Replaced for every session, so a file list that arrives late lands in a table nobody reads.
-local tree_state = new_state()
+local current_session = new_session()
 
 ---@param a kago.picker.TreeNode
 ---@param b kago.picker.TreeNode
@@ -98,26 +97,44 @@ local function flatten()
   local function walk(node, depth)
     ensure_children(node)
     for _, child in ipairs(node.children) do
-      local expanded = child.is_dir and tree_state.open_dirs[child.path]
+      local expanded = child.is_dir and current_session.open_dirs[child.path]
       table.insert(items, make_item(child, depth, expanded))
       if expanded then
         walk(child, depth + 1)
       end
     end
   end
-  walk(tree_state.root, 0)
+  walk(current_session.root, 0)
   return items
 end
 
----@param matched_items kago.picker.Item[]
----@param positions integer[][] matched positions in the text of each item
+---@param item kago.picker.Item
+---@param node kago.picker.TreeNode
+---@param path_positions integer[]
+---@return integer[]
+local function name_positions_in_display(item, node, path_positions)
+  local name_start = #node.path - #node.name
+  local shift = #item.display - #node.path
+  local positions = {}
+  for _, pos in ipairs(path_positions) do
+    if pos >= name_start then
+      table.insert(positions, pos + shift)
+    end
+  end
+  return positions
+end
+
+---@param files kago.picker.Item[]
+---@param query string
 ---@return kago.picker.Item[]
-local function build_filtered(matched_items, positions)
+local function build_filtered(files, query)
+  local result = vim.fn.matchfuzzypos(files, query, { key = 'text' })
+  local matched, positions = result[1] or {}, result[2] or {}
   local root = { name = '.', path = '.', is_dir = true, children = {} }
   ---@type table<string, kago.picker.TreeNode?>
   local nodes = {}
   ---@type table<string, integer[]?>
-  local match_positions = {}
+  local path_positions = {}
 
   ---@param path string
   ---@param is_dir boolean
@@ -133,9 +150,9 @@ local function build_filtered(matched_items, positions)
     end
     return node
   end
-  for i, item in ipairs(matched_items) do
+  for i, item in ipairs(matched) do
     add(item.text, false)
-    match_positions[item.text] = positions[i]
+    path_positions[item.text] = positions[i]
   end
 
   local items = {}
@@ -147,16 +164,7 @@ local function build_filtered(matched_items, positions)
       if child.is_dir then
         walk(child, depth + 1)
       else
-        -- Matches are positions in the path; only those in the file name are on this row.
-        local name_start = #child.path - #child.name
-        local shift = #item.display - #child.path
-        local mapped = {}
-        for _, pos in ipairs(match_positions[child.path] or {}) do
-          if pos >= name_start then
-            table.insert(mapped, pos + shift)
-          end
-        end
-        item._match_pos = #mapped > 0 and mapped or nil
+        item._match_pos = name_positions_in_display(item, child, path_positions[child.path] or {})
       end
     end
   end
@@ -164,10 +172,8 @@ local function build_filtered(matched_items, positions)
   return items
 end
 
--- The tree renders itself through ctx.show() in on_open, so the loader only fills
--- all_files and never reports back.
-function source.load(config, _, _callback)
-  local session = tree_state
+function source.load(config)
+  local session = current_session
   local cmd = { 'rg', '--files', '--hidden' }
   for _, glob in ipairs(config.exclude_globs) do
     vim.list_extend(cmd, { '--glob', glob })
@@ -186,13 +192,13 @@ function source.load(config, _, _callback)
 end
 
 function source.on_open(ctx)
-  tree_state = new_state()
+  current_session = new_session()
   ctx.show(flatten())
 
   ---@param dir kago.picker.TreeNode
   ---@param open boolean?
   local function set_open(dir, open)
-    tree_state.open_dirs[dir.path] = open
+    current_session.open_dirs[dir.path] = open
     ctx.show(flatten())
   end
 
@@ -212,7 +218,7 @@ function source.on_open(ctx)
       return
     end
     local dir = dir_of(item)
-    if dir and tree_state.open_dirs[dir.path] then
+    if dir and current_session.open_dirs[dir.path] then
       set_open(dir, nil)
       return
     end
@@ -223,13 +229,13 @@ function source.on_open(ctx)
   end
 
   local function enter_nav_mode()
-    tree_state.nav_mode = true
+    current_session.nav_mode = true
     ctx.focus_list()
     picker_win.hide_cursor()
   end
 
   local function enter_search_mode()
-    tree_state.nav_mode = false
+    current_session.nav_mode = false
     picker_win.restore_cursor()
     ctx.focus_prompt()
   end
@@ -248,7 +254,7 @@ function source.on_open(ctx)
   vim.keymap.set('n', '<CR>', function()
     local dir = dir_of(ctx.get_current_item())
     if dir then
-      set_open(dir, not tree_state.open_dirs[dir.path] or nil)
+      set_open(dir, not current_session.open_dirs[dir.path] or nil)
     else
       ctx.accept()
     end
@@ -268,7 +274,7 @@ function source.on_open(ctx)
   ctx.set_on_esc(enter_nav_mode)
 
   ctx.set_on_cursor_moved(function(idx)
-    if tree_state.nav_mode then
+    if current_session.nav_mode then
       ctx.set_cursor_idx(idx)
       ctx.update_preview()
     end
@@ -278,15 +284,14 @@ function source.on_open(ctx)
 end
 
 function source.on_close()
-  tree_state = new_state()
+  current_session = new_session()
 end
 
 function source.on_query_change(query, ctx)
   if query == '' then
     ctx.show(flatten(), 1)
-  elseif tree_state.all_files then
-    local result = vim.fn.matchfuzzypos(tree_state.all_files, query, { key = 'text' })
-    local items = build_filtered(result[1] or {}, result[2] or {})
+  elseif current_session.all_files then
+    local items = build_filtered(current_session.all_files, query)
     local first_file = 1
     for i, item in ipairs(items) do
       if not dir_of(item) then

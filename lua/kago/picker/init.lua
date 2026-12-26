@@ -171,7 +171,7 @@ local function reload()
   if not source then
     return
   end
-  picker_state.begin(state)
+  picker_state.discard_items_and_loads(state)
   picker_state.cancel_job(state)
   ui.render_list(state)
   apply_window_decorations(source)
@@ -293,7 +293,7 @@ end
 ---@param source kago.picker.Source
 ---@param opts kago.picker.OpenOptions
 local function start_source(source, opts)
-  picker_state.begin(state)
+  picker_state.discard_items_and_loads(state)
   state.source_def = source
   state.source_opts = {}
   state.on_esc = nil
