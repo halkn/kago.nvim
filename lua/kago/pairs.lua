@@ -73,17 +73,9 @@ end
 
 local function backspace()
   local before, after = get_cursor_context()
-  for open, close in pairs(M.config.pairs) do
-    if before == open and after == close then
-      return '<BS><Del>'
-    end
-  end
-  for _, q in ipairs(M.config.quotes) do
-    if before == q and after == q then
-      return '<BS><Del>'
-    end
-  end
-  return '<BS>'
+  local in_brackets = M.config.pairs[before] == after
+  local in_quotes = before == after and vim.list_contains(M.config.quotes, before)
+  return (in_brackets or in_quotes) and '<BS><Del>' or '<BS>'
 end
 
 -- A fence line closes a block when an odd number of fences precede it, and there
@@ -101,10 +93,8 @@ end
 
 local function cr()
   local before, after = get_cursor_context()
-  for open, close in pairs(M.config.pairs) do
-    if before == open and after == close then
-      return '<CR><C-o>O'
-    end
+  if M.config.pairs[before] == after then
+    return '<CR><C-o>O'
   end
   local line = vim.api.nvim_get_current_line()
   if line:match('^%s*```') and opens_fence() then

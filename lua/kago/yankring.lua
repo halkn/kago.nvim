@@ -32,22 +32,15 @@ M.config = {
 -- because a byte range cannot express linewise or blockwise registers, and
 -- computing its end from `'[`/`']` splits multibyte characters.
 ---@class kago.yankring.LastPaste
----@field tick integer?
----@field cursor [integer, integer]?
----@field seq integer?
----@field after boolean?
----@field gp boolean?
----@field count integer?
+---@field tick integer b:changedtick right after the paste
+---@field cursor [integer, integer] { row, col } before the paste, 1-indexed row
+---@field seq integer undo sequence number before the paste
+---@field after boolean p (true) or P (false)
+---@field gp boolean leave the cursor past the pasted text
+---@field count integer
 
----@type kago.yankring.LastPaste
-local last_paste = {
-  tick = nil, -- b:changedtick right after the paste
-  cursor = nil, -- { row, col } before the paste, 1-indexed row
-  seq = nil, -- undo sequence number before the paste
-  after = nil, -- p (true) or P (false)
-  gp = nil, -- leave the cursor past the pasted text
-  count = nil,
-}
+---@type kago.yankring.LastPaste?
+local last_paste
 
 local ns = vim.api.nvim_create_namespace('kago_yankring_highlight')
 ---@type uv.uv_timer_t?
@@ -113,12 +106,14 @@ local function put(entry, after, gp, count)
   vim.fn.setreg('"', entry.regcontents, entry.regtype)
   vim.cmd('normal! ' .. count .. (after and 'p' or 'P'))
 
-  last_paste.tick = vim.b.changedtick
-  last_paste.cursor = cursor
-  last_paste.seq = seq
-  last_paste.after = after
-  last_paste.gp = gp
-  last_paste.count = count
+  last_paste = {
+    tick = vim.b.changedtick,
+    cursor = cursor,
+    seq = seq,
+    after = after,
+    gp = gp,
+    count = count,
+  }
 
   highlight_paste()
 
@@ -144,31 +139,15 @@ local function paste(after, gp)
 end
 
 local function cycle(delta)
-  if last_paste.tick ~= vim.b.changedtick then
+  local last = last_paste
+  if not last or last.tick ~= vim.b.changedtick or #ring == 0 then
     return
   end
-  -- Bound locally so the nil check narrows the type for nvim_win_set_cursor.
-  -- The tick guard above already implies it was set by the last paste.
-  local cursor = last_paste.cursor
-  if not cursor then
-    return
-  end
-  if #ring == 0 then
-    return
-  end
+  ring_idx = (ring_idx + delta - 1) % #ring + 1
 
-  local new_idx = ring_idx + delta
-  if new_idx < 1 then
-    new_idx = #ring
-  end
-  if new_idx > #ring then
-    new_idx = 1
-  end
-  ring_idx = new_idx
-
-  vim.cmd('silent! undo ' .. last_paste.seq)
-  vim.api.nvim_win_set_cursor(0, cursor)
-  put(ring[ring_idx], last_paste.after, last_paste.gp, last_paste.count)
+  vim.cmd('silent! undo ' .. last.seq)
+  vim.api.nvim_win_set_cursor(0, last.cursor)
+  put(ring[ring_idx], last.after, last.gp, last.count)
 end
 
 function M.show()
@@ -216,42 +195,30 @@ function M.setup(opts)
   })
 
   local mappings = opts and opts.mappings or {}
-  local map_opts = { silent = true }
+  local function map(modes, lhs, rhs)
+    if lhs and lhs ~= '' then
+      vim.keymap.set(modes, lhs, rhs, { silent = true })
+    end
+  end
+  local function map_paste(lhs, after, gp)
+    -- x rather than v: in select mode p replaces the selection with a literal "p".
+    map({ 'n', 'x' }, lhs, function()
+      paste(after, gp)
+    end)
+  end
+  local function map_cycle(lhs, delta)
+    map('n', lhs, function()
+      cycle(delta)
+    end)
+  end
 
-  -- x rather than v: in select mode p replaces the selection with a literal "p".
-  if mappings.paste_after and mappings.paste_after ~= '' then
-    vim.keymap.set({ 'n', 'x' }, mappings.paste_after, function()
-      paste(true, false)
-    end, map_opts)
-  end
-  if mappings.paste_before and mappings.paste_before ~= '' then
-    vim.keymap.set({ 'n', 'x' }, mappings.paste_before, function()
-      paste(false, false)
-    end, map_opts)
-  end
-  if mappings.paste_after_end and mappings.paste_after_end ~= '' then
-    vim.keymap.set({ 'n', 'x' }, mappings.paste_after_end, function()
-      paste(true, true)
-    end, map_opts)
-  end
-  if mappings.paste_before_end and mappings.paste_before_end ~= '' then
-    vim.keymap.set({ 'n', 'x' }, mappings.paste_before_end, function()
-      paste(false, true)
-    end, map_opts)
-  end
-  if mappings.cycle_prev and mappings.cycle_prev ~= '' then
-    vim.keymap.set('n', mappings.cycle_prev, function()
-      cycle(-1)
-    end, map_opts)
-  end
-  if mappings.cycle_next and mappings.cycle_next ~= '' then
-    vim.keymap.set('n', mappings.cycle_next, function()
-      cycle(1)
-    end, map_opts)
-  end
-  if mappings.show and mappings.show ~= '' then
-    vim.keymap.set('n', mappings.show, M.show, map_opts)
-  end
+  map_paste(mappings.paste_after, true, false)
+  map_paste(mappings.paste_before, false, false)
+  map_paste(mappings.paste_after_end, true, true)
+  map_paste(mappings.paste_before_end, false, true)
+  map_cycle(mappings.cycle_prev, -1)
+  map_cycle(mappings.cycle_next, 1)
+  map('n', mappings.show, M.show)
 end
 
 return M
