@@ -126,7 +126,6 @@ vim.keymap.set({ 'n', 't' }, '<C-t>', terminal.toggle)
 
 ```lua
 require('kago.yankring').setup({
-  highlight_ms = 200,
   max_size = 30,
   mappings = {
     paste_after = 'p',
@@ -137,6 +136,17 @@ require('kago.yankring').setup({
     cycle_next = '<C-n>',
     show = '<Leader>y',
   },
+})
+```
+
+Yankring does not highlight the pasted text. To highlight yanked and pasted text, including pastes
+from Yankring, use the `TextYankPost` and `TextPutPost` events:
+
+```lua
+vim.api.nvim_create_autocmd({ 'TextYankPost', 'TextPutPost' }, {
+  callback = function()
+    vim.hl.hl_op({ timeout = 200 })
+  end,
 })
 ```
 
