@@ -4,7 +4,6 @@ local ring = {}
 local ring_idx = 0
 
 ---@class kago.yankring.Config
----@field highlight_ms integer
 ---@field max_size integer
 
 ---@class kago.yankring.Mappings
@@ -17,13 +16,11 @@ local ring_idx = 0
 ---@field show string?
 
 ---@class kago.yankring.Setup
----@field highlight_ms integer?
 ---@field max_size integer?
 ---@field mappings kago.yankring.Mappings?
 
 ---@type kago.yankring.Config
 M.config = {
-  highlight_ms = 200,
   max_size = 30,
 }
 
@@ -37,47 +34,6 @@ M.config = {
 
 ---@type kago.yankring.LastPaste?
 local last_paste
-
-local ns = vim.api.nvim_create_namespace('kago_yankring_highlight')
----@type uv.uv_timer_t?
-local hl_timer = nil
-
-local function highlight_paste()
-  local s = vim.api.nvim_buf_get_mark(0, '[')
-  local e = vim.api.nvim_buf_get_mark(0, ']')
-  local buf = vim.api.nvim_get_current_buf()
-  vim.api.nvim_buf_set_extmark(buf, ns, s[1] - 1, s[2], {
-    end_row = e[1] - 1,
-    end_col = e[2],
-    hl_group = 'IncSearch',
-  })
-  if hl_timer then
-    hl_timer:stop()
-    hl_timer:close()
-    hl_timer = nil
-  end
-  local timer = vim.uv.new_timer()
-  if not timer then
-    return
-  end
-  hl_timer = timer
-  -- The callback is scheduled, so a paste can replace hl_timer before it runs.
-  -- Touching only this timer keeps it from closing its successor.
-  timer:start(
-    M.config.highlight_ms,
-    0,
-    vim.schedule_wrap(function()
-      vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-      if not timer:is_closing() then
-        timer:stop()
-        timer:close()
-      end
-      if hl_timer == timer then
-        hl_timer = nil
-      end
-    end)
-  )
-end
 
 local function add(entry)
   if ring[1] and ring[1].regcontents == entry.regcontents and ring[1].regtype == entry.regtype then
@@ -110,8 +66,6 @@ local function put(entry, key, cursor_to_end, count)
     cursor_to_end = cursor_to_end,
     count = count,
   }
-
-  highlight_paste()
 
   if cursor_to_end then
     local e = vim.api.nvim_buf_get_mark(0, ']')

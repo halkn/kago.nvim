@@ -204,6 +204,51 @@ describe('editing mappings', function()
     eq('targetRINGRINGRING', vim.api.nvim_get_current_line())
   end)
 
+  describe('yankring put highlight', function()
+    local group = vim.api.nvim_create_augroup('kago_test_put_highlight', { clear = true })
+
+    ---@return integer[][] # 0-based { row, col, end_row, end_col }
+    local function highlighted()
+      local ranges = {}
+      for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) do
+        local details = assert(mark[4])
+        ranges[#ranges + 1] = { mark[2], mark[3], details.end_row, details.end_col }
+      end
+      return ranges
+    end
+
+    after_each(function()
+      vim.api.nvim_clear_autocmds({ group = group })
+    end)
+
+    it('is not added by yankring itself', function()
+      scratch({ 'あい', 'target' })
+      vim.cmd('normal! y$')
+      vim.api.nvim_win_set_cursor(0, { 2, 5 })
+      feed('p')
+      eq('targetあい', vim.api.nvim_get_current_line())
+      eq({}, highlighted())
+    end)
+
+    it('covers the text of every paste and cycle through TextPutPost', function()
+      vim.api.nvim_create_autocmd('TextPutPost', {
+        group = group,
+        callback = function()
+          vim.hl.hl_op()
+        end,
+      })
+      scratch({ 'xyz', 'あい', 'target' })
+      vim.cmd('normal! y$')
+      vim.api.nvim_win_set_cursor(0, { 2, 0 })
+      vim.cmd('normal! y$')
+      vim.api.nvim_win_set_cursor(0, { 3, 5 })
+      feed('p')
+      eq({ { 2, 6, 2, 12 } }, highlighted())
+      feed('<C-n>')
+      eq({ { 2, 6, 2, 9 } }, highlighted())
+    end)
+  end)
+
   it('pairs respects odd and even escaping', function()
     scratch({ 'a\\' })
     feed('A(<Esc>')
