@@ -100,6 +100,31 @@ local function calc_delete_range(pos, char)
   return o_row, o_col, open_end, c_row, close_start, c_col + #close_char
 end
 
+---@param char string
+---@param s_row integer
+---@param s_col integer
+---@param e_row integer
+---@param e_col integer
+local function add_around(char, s_row, s_col, e_row, e_col)
+  local surr = get_surround(char)
+  vim.api.nvim_buf_set_text(0, e_row, e_col, e_row, e_col, { surr.close })
+  vim.api.nvim_buf_set_text(0, s_row, s_col, s_row, s_col, { surr.open })
+end
+
+---@param char string
+---@param open string
+---@param close string
+local function rewrite_surround(char, open, close)
+  local pos = find_surround(char)
+  if not pos then
+    vim.notify('[surround] not found: ' .. char, vim.log.levels.WARN)
+    return
+  end
+  local o_row, o_col, open_end, c_row, close_start, close_end = calc_delete_range(pos, char)
+  vim.api.nvim_buf_set_text(0, c_row, close_start, c_row, close_end, { close })
+  vim.api.nvim_buf_set_text(0, o_row, o_col, o_row, open_end, { open })
+end
+
 -- Dot-repeat replays the operator without the keymap, so the typed character has to
 -- survive the first invocation instead of being read again from getcharstr().
 local cache = {}
@@ -107,46 +132,28 @@ local cache = {}
 M.add_op = function(type)
   local char = cache.add_char or vim.fn.getcharstr()
   cache.add_char = char
-  local surr = get_surround(char)
   local s = vim.api.nvim_buf_get_mark(0, '[')
   local e = vim.api.nvim_buf_get_mark(0, ']')
   if type == 'line' then
     local e_line = vim.api.nvim_buf_get_lines(0, e[1] - 1, e[1], false)[1]
-    vim.api.nvim_buf_set_text(0, e[1] - 1, #e_line, e[1] - 1, #e_line, { surr.close })
-    vim.api.nvim_buf_set_text(0, s[1] - 1, 0, s[1] - 1, 0, { surr.open })
+    add_around(char, s[1] - 1, 0, e[1] - 1, #e_line)
   else
-    -- Insert right to left; the opening insert would shift the closing column.
-    vim.api.nvim_buf_set_text(0, e[1] - 1, e[2] + 1, e[1] - 1, e[2] + 1, { surr.close })
-    vim.api.nvim_buf_set_text(0, s[1] - 1, s[2], s[1] - 1, s[2], { surr.open })
+    add_around(char, s[1] - 1, s[2], e[1] - 1, e[2] + 1)
   end
 end
 
 M.delete_op = function(_type)
   local char = cache.delete_char or vim.fn.getcharstr()
   cache.delete_char = char
-  local pos = find_surround(char)
-  if not pos then
-    vim.notify('[surround] not found: ' .. char, vim.log.levels.WARN)
-    return
-  end
-  local o_row, o_col, open_end, c_row, close_start, close_end = calc_delete_range(pos, char)
-  vim.api.nvim_buf_set_text(0, c_row, close_start, c_row, close_end, {})
-  vim.api.nvim_buf_set_text(0, o_row, o_col, o_row, open_end, {})
+  rewrite_surround(char, '', '')
 end
 
 M.replace_op = function(_type)
   local old_char = cache.replace_old or vim.fn.getcharstr()
   local new_char = cache.replace_new or vim.fn.getcharstr()
   cache.replace_old, cache.replace_new = old_char, new_char
-  local pos = find_surround(old_char)
-  if not pos then
-    vim.notify('[surround] not found: ' .. old_char, vim.log.levels.WARN)
-    return
-  end
-  local new_surr = get_surround(new_char)
-  local o_row, o_col, open_end, c_row, close_start, close_end = calc_delete_range(pos, old_char)
-  vim.api.nvim_buf_set_text(0, c_row, close_start, c_row, close_end, { new_surr.close })
-  vim.api.nvim_buf_set_text(0, o_row, o_col, o_row, open_end, { new_surr.open })
+  local surr = get_surround(new_char)
+  rewrite_surround(old_char, surr.open, surr.close)
 end
 
 ---@param opts kago.surround.Setup?
@@ -162,15 +169,12 @@ function M.setup(opts)
 
     vim.keymap.set('x', mappings.add, function()
       local char = vim.fn.getcharstr()
-      local surr = get_surround(char)
       local esc = vim.api.nvim_replace_termcodes('<Esc>', true, false, true)
       vim.api.nvim_feedkeys(esc, 'x', false)
       local s = vim.api.nvim_buf_get_mark(0, '<')
       local e = vim.api.nvim_buf_get_mark(0, '>')
       local e_line = vim.api.nvim_buf_get_lines(0, e[1] - 1, e[1], false)[1] or ''
-      local e_col = math.min(e[2] + 1, #e_line)
-      vim.api.nvim_buf_set_text(0, e[1] - 1, e_col, e[1] - 1, e_col, { surr.close })
-      vim.api.nvim_buf_set_text(0, s[1] - 1, s[2], s[1] - 1, s[2], { surr.open })
+      add_around(char, s[1] - 1, s[2], e[1] - 1, math.min(e[2] + 1, #e_line))
     end)
   end
 

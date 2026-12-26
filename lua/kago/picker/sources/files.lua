@@ -22,7 +22,6 @@ function source.title(opts)
 end
 
 function source.load(config, opts, callback)
-  local items = {}
   local cmd = { 'rg', '--files', '--hidden' }
   for _, glob in ipairs(config.exclude_globs) do
     vim.list_extend(cmd, { '--glob', glob })
@@ -30,15 +29,11 @@ function source.load(config, opts, callback)
   if opts.no_ignore then
     table.insert(cmd, '--no-ignore')
   end
-  local job = vim.system(cmd, { text = true }, function(result)
-    local raw = {}
-    if result.code == 0 and result.stdout then
-      for line in result.stdout:gmatch('[^\n]+') do
-        table.insert(raw, line)
-      end
-    end
+  return vim.system(cmd, { text = true }, function(result)
+    local stdout = result.code == 0 and result.stdout or ''
     vim.schedule(function()
-      for _, line in ipairs(raw) do
+      local items = {}
+      for line in stdout:gmatch('[^\n]+') do
         local icon = icons.get_icon(line)
         local display = icon and (icon .. ' ' .. line) or line
         table.insert(items, { text = line, display = display })
@@ -46,7 +41,6 @@ function source.load(config, opts, callback)
       callback(items)
     end)
   end)
-  return job
 end
 
 function source.on_accept(item)

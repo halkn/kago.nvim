@@ -5,8 +5,8 @@ local input_ns = vim.api.nvim_create_namespace('kago_explorer_filter_input')
 ---@field query string
 ---@field root string
 ---@field hidden boolean
----@field candidates kago.explorer.Entry[]?
----@field children table<string, kago.explorer.Entry[]>
+---@field candidates kago.explorer.Node[]?
+---@field children table<string, kago.explorer.Node[]>
 ---@field matches table<string, boolean>
 ---@field count integer
 ---@field first string?
@@ -45,42 +45,30 @@ function Filter:match()
   end
   local insensitive = self.query == vim.fn.tolower(self.query)
   local query = insensitive and vim.fn.tolower(self.query) or self.query
-  local included = {}
-  local function add(entry)
-    if included[entry.path] then
+  ---@type table<string, boolean?>
+  local attached = { [self.root] = true }
+  ---@param node kago.explorer.Node
+  local function attach(node)
+    if attached[node.path] then
       return
     end
-    included[entry.path] = true
-    local parent = vim.fs.dirname(entry.path)
+    attached[node.path] = true
+    local parent = vim.fs.dirname(node.path)
     self.children[parent] = self.children[parent] or {}
-    table.insert(self.children[parent], entry)
-  end
-  for _, entry in ipairs(self.candidates or {}) do
-    local relative = entry.path:sub(#self.root + (self.root == '/' and 1 or 2))
-    local text = insensitive and vim.fn.tolower(relative) or relative
-    if text:find(query, 1, true) then
-      self.matches[entry.path] = true
-      self.count = self.count + 1
-      self.first = self.first or entry.path
-      add(vim.tbl_extend('force', {}, entry))
-      local parent = vim.fs.dirname(entry.path)
-      while parent and parent ~= self.root do
-        add({ path = parent, name = vim.fs.basename(parent), dir = true, link = false, depth = 0 })
-        local next_parent = vim.fs.dirname(parent)
-        if next_parent == parent then
-          break
-        end
-        parent = next_parent
-      end
+    table.insert(self.children[parent], node)
+    if not attached[parent] then
+      attach({ path = parent, name = vim.fs.basename(parent), dir = true, link = false })
     end
   end
-  for _, children in pairs(self.children) do
-    table.sort(children, function(a, b)
-      if a.dir ~= b.dir then
-        return a.dir
-      end
-      return a.name < b.name
-    end)
+  for _, candidate in ipairs(self.candidates or {}) do
+    local relative = candidate.path:sub(#self.root + (self.root == '/' and 1 or 2))
+    local text = insensitive and vim.fn.tolower(relative) or relative
+    if text:find(query, 1, true) then
+      self.matches[candidate.path] = true
+      self.count = self.count + 1
+      self.first = self.first or candidate.path
+      attach(candidate)
+    end
   end
 end
 
@@ -155,7 +143,6 @@ function Filter:scan()
               name = vim.fs.basename(path),
               dir = stat.type == 'directory',
               link = stat.type == 'link',
-              depth = 0,
             }
           end
         end

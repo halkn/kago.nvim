@@ -53,6 +53,21 @@ function M.render_list(state)
   M.apply_match_highlights(state)
 end
 
+---@param positions integer[]
+---@return { first: integer, last: integer }[]
+local function adjacent_runs(positions)
+  local runs = {}
+  for _, pos in ipairs(positions) do
+    local run = runs[#runs]
+    if run and pos == run.last + 1 then
+      run.last = pos
+    else
+      runs[#runs + 1] = { first = pos, last = pos }
+    end
+  end
+  return runs
+end
+
 ---@param state kago.picker.State
 function M.apply_match_highlights(state)
   if not state.list_buf or not vim.api.nvim_buf_is_valid(state.list_buf) then
@@ -65,10 +80,9 @@ function M.apply_match_highlights(state)
       local display = item.display or item.text
       local offset = source and source.match_highlight_offset and source.match_highlight_offset()
         or (#display - #item.text)
-      for _, pos in ipairs(item._match_pos) do
-        local col = math.floor(offset + pos)
-        pcall(vim.api.nvim_buf_set_extmark, state.list_buf, match_ns, i - 1, col, {
-          end_col = col + 1,
+      for _, run in ipairs(adjacent_runs(item._match_pos)) do
+        pcall(vim.api.nvim_buf_set_extmark, state.list_buf, match_ns, i - 1, offset + run.first, {
+          end_col = offset + run.last + 1,
           hl_group = 'PickerMatch',
         })
       end

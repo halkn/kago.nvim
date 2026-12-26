@@ -3,28 +3,24 @@ local icon_ns = vim.api.nvim_create_namespace('kago_explorer_icons')
 local git = require('kago.explorer.git')
 local git_ns = vim.api.nvim_create_namespace('kago_explorer_git')
 
-local function file_icon(name)
+-- A failed require searches the whole runtimepath again, so one lookup serves a render.
+---@return fun(name: string): string, string
+local function icon_provider()
   local ok, icons = pcall(require, 'nvim-web-devicons')
-  if ok then
+  if not ok then
+    return function()
+      return '', 'Normal'
+    end
+  end
+  return function(name)
     local icon, hl = icons.get_icon(name, vim.fn.fnamemodify(name, ':e'), { default = true })
     return icon or '', hl or 'Normal'
   end
-  return '', 'Normal'
 end
 
 ---@param state kago.explorer.State
 function M.render_git(state)
-  local buf = state.buf
-  local win = state.win
-  if
-    not win
-    or not vim.api.nvim_win_is_valid(win)
-    or not buf
-    or not vim.api.nvim_buf_is_valid(buf)
-    or vim.api.nvim_win_get_buf(win) ~= buf
-  then
-    return
-  end
+  local buf = assert(state.buf)
   vim.api.nvim_buf_clear_namespace(buf, git_ns, 0, -1)
   for row, entry in ipairs(state.entries) do
     local status = state.git_status and git.status(state.git_status, entry.path)
@@ -47,6 +43,17 @@ function M.render_git(state)
   end
 end
 
+---@param rows table<string, integer?>
+---@param path string
+---@return integer
+local function nearest_visible_row(rows, path)
+  local row = rows[path]
+  for parent in vim.fs.parents(path) do
+    row = row or rows[parent]
+  end
+  return row or 1
+end
+
 ---@param state kago.explorer.State
 function M.render(state)
   local buf, win = assert(state.buf), assert(state.win)
@@ -59,8 +66,12 @@ function M.render(state)
       or (search.loading and 'searching…' or (search.count .. ' matches'))
     lines[1] = '/' .. search.query:gsub('[%c]', ' ') .. ' [' .. status:gsub('[%c]', ' ') .. ']'
   end
+  local file_icon = icon_provider()
   local highlights = {}
+  ---@type table<string, integer?>
+  local rows = {}
   for row, entry in ipairs(entries) do
+    rows[entry.path] = row
     if row > 1 then
       local expanded = filtering or state.expanded[entry.path]
       local marker = entry.dir and (expanded and '▾ ' or '▸ ') or '  '
@@ -95,23 +106,7 @@ function M.render(state)
       hl_group = highlight.hl,
     })
   end
-  local selected = state.selected
-  local row = 1
-  while true do
-    local found = false
-    for i, entry in ipairs(entries) do
-      if entry.path == selected then
-        row, found = i, true
-        break
-      end
-    end
-    local parent = vim.fs.dirname(selected)
-    if found or not parent or parent == selected then
-      break
-    end
-    selected = parent
-  end
-  vim.api.nvim_win_set_cursor(win, { row, 0 })
+  vim.api.nvim_win_set_cursor(win, { nearest_visible_row(rows, state.selected), 0 })
   M.render_git(state)
 end
 

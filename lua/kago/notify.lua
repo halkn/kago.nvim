@@ -96,14 +96,19 @@ local function reposition()
   end
 end
 
+---@param entry kago.notify.Entry
+local function stop_timer(entry)
+  if entry.timer then
+    entry.timer:stop()
+    entry.timer:close()
+    entry.timer = nil
+  end
+end
+
 local function remove_by_id(id)
   for i, n in ipairs(active) do
     if n.id == id then
-      if n.timer then
-        n.timer:stop()
-        n.timer:close()
-        n.timer = nil
-      end
+      stop_timer(n)
       if n.win and vim.api.nvim_win_is_valid(n.win) then
         vim.api.nvim_win_close(n.win, true)
       end
@@ -139,17 +144,12 @@ local function add_history(msg, level, title)
 end
 
 local function reset_timer(entry, timeout)
-  if entry.timer then
-    entry.timer:stop()
-    entry.timer:close()
-  end
+  stop_timer(entry)
   if timeout == 0 then
-    entry.timer = nil
     return
   end
   local timer = vim.uv.new_timer()
   if not timer then
-    entry.timer = nil
     return
   end
   entry.timer = timer
@@ -165,7 +165,6 @@ end
 local id_counter = 0
 
 local function show(msg, level, opts)
-  opts = opts or {}
   level = level or vim.log.levels.INFO
   if type(level) == 'string' then
     level = vim.log.levels[level:upper()] or vim.log.levels.INFO
@@ -221,7 +220,7 @@ local function show(msg, level, opts)
     })
     reset_timer(existing, timeout)
     reposition()
-    return existing.id
+    return
   end
 
   local buf = vim.api.nvim_create_buf(false, true)
@@ -252,8 +251,6 @@ local function show(msg, level, opts)
   table.insert(active, entry)
   reset_timer(entry, timeout)
   reposition()
-
-  return id
 end
 
 function M.show_history()
