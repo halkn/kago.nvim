@@ -1,4 +1,4 @@
-local eq = require('luassert').same
+local eq = require('mini.test').expect.equality
 local picker = require('kago.picker')
 
 local system = vim.system
@@ -102,7 +102,7 @@ describe('picker source lifecycle', function()
     query('stale-query')
     picker._switch_source('files')
     vim.wait(250)
-    eq(1, #pending, 'only the files loader should run')
+    eq(1, #pending, { fail_reason = 'only the files loader should run' })
     assert(vim.list_contains(assert(pending[1]).cmd, '--files'))
   end)
 end)

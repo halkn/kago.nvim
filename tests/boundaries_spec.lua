@@ -1,5 +1,4 @@
----@type fun(expected: any, actual: any, message?: string)
-local eq = require('luassert').same
+local eq = require('mini.test').expect.equality
 
 local original_input = vim.ui.input
 local original_notify = vim.notify
@@ -116,7 +115,7 @@ describe('integration boundaries', function()
       end
     end
     table.sort(names)
-    eq({}, names, 'unexpected globals: ' .. table.concat(names, ', '))
+    eq({}, names, { fail_reason = 'unexpected globals: ' .. table.concat(names, ', ') })
   end)
 
   it('leaves providers and entrypoint mappings to the caller', function()
@@ -143,7 +142,7 @@ describe('integration boundaries', function()
     setup_all()
 
     local names = added(original_commands, user_commands())
-    eq({}, names, 'unexpected user commands: ' .. table.concat(names, ', '))
+    eq({}, names, { fail_reason = 'unexpected user commands: ' .. table.concat(names, ', ') })
   end)
 
   it('leaves global mappings to the caller', function()
@@ -151,7 +150,8 @@ describe('integration boundaries', function()
 
     for _, mode in ipairs(mapped_modes) do
       local lhs = added(original_maps[mode], global_lhs(mode))
-      eq({}, lhs, ('unexpected %s mappings: %s'):format(mode, table.concat(lhs, ', ')))
+      local reason = ('unexpected %s mappings: %s'):format(mode, table.concat(lhs, ', '))
+      eq({}, lhs, { fail_reason = reason })
     end
   end)
 
