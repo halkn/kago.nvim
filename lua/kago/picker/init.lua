@@ -400,6 +400,8 @@ local function set_prompt_keymaps()
   vim.keymap.set('i', '<C-a>', '<Home>', opts)
   vim.keymap.set('i', '<C-e>', '<End>', opts)
   vim.keymap.set('i', '<C-h>', '<BS>', opts)
+  -- Neovim submits a prompt buffer on <C-j>, leaving the query on a line the filter does not read.
+  vim.keymap.set('i', '<C-j>', '<Nop>', opts)
 end
 
 ---@param source_name string
