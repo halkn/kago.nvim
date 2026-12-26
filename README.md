@@ -88,7 +88,8 @@ Open other built-in sources with `picker.buffers()`, `picker.grep()`, `picker.bu
 `picker.git()`. `picker.open('files')` accepts a source name, and `picker.close()` closes the
 current picker.
 
-`grep` ignores case unless the query contains an uppercase letter.
+`files` and `grep` include hidden files and skip `exclude_globs`. `grep` ignores case unless the
+query contains an uppercase letter.
 
 To use Picker for `vim.ui.select`, assign its standalone adapter explicitly:
 

@@ -409,4 +409,30 @@ describe('picker', function()
   it('grep respects case for a query with an uppercase letter', function()
     eq({ 'a.txt:1:1:Needle' }, grep_results({ ['a.txt'] = { 'Needle', 'needle' } }, 'Needle'))
   end)
+
+  it('grep searches hidden files but not .git or default exclusions', function()
+    eq(
+      { '.github/ci.yml:1:1:needle', 'a.txt:1:1:needle' },
+      grep_results({
+        ['.git/entry'] = { 'needle' },
+        ['.github/ci.yml'] = { 'needle' },
+        ['a.txt'] = { 'needle' },
+        ['image.svg'] = { 'needle' },
+      }, 'needle')
+    )
+  end)
+
+  it('grep follows exclude_globs from setup', function()
+    local config = picker.config
+    local custom = vim.deepcopy(config)
+    custom.exclude_globs = { '!*.log' }
+    picker.setup(custom)
+    local ok, result = pcall(grep_results, {
+      ['a.log'] = { 'needle' },
+      ['image.svg'] = { 'needle' },
+    }, 'needle')
+    picker.config = config
+    assert(ok, result)
+    eq({ 'image.svg:1:1:needle' }, result)
+  end)
 end)
