@@ -22,10 +22,8 @@ function M.calc_layout(config)
 end
 
 ---@param layout kago.picker.Layout
----@param title string?
 ---@param use_preview boolean
----@param footer string?
-function M.create_windows(layout, title, use_preview, footer)
+function M.create_windows(layout, use_preview)
   local prompt_buf = vim.api.nvim_create_buf(false, true)
   vim.bo[prompt_buf].buftype = 'prompt'
   vim.bo[prompt_buf].filetype = 'picker_prompt'
@@ -39,8 +37,6 @@ function M.create_windows(layout, title, use_preview, footer)
     height = 1,
     style = 'minimal',
     border = 'rounded',
-    title = ' ' .. (title or 'picker') .. ' ',
-    title_pos = 'center',
   })
 
   -- The prompt takes 3 rows (one line plus its border) and the list another 2 for its own.
@@ -82,8 +78,6 @@ function M.create_windows(layout, title, use_preview, footer)
     height = content_h,
     style = 'minimal',
     border = 'rounded',
-    footer = footer and (' ' .. footer .. ' ') or nil,
-    footer_pos = footer and 'right' or nil,
   })
   vim.wo[list_win].wrap = false
   vim.wo[list_win].cursorline = true

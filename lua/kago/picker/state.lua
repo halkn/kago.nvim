@@ -7,7 +7,6 @@ local M = {}
 ---@field list_win integer?
 ---@field preview_buf integer?
 ---@field preview_win integer?
----@field source_name string?
 ---@field source_def kago.picker.Source?
 ---@field all_items kago.picker.Item[]
 ---@field filtered kago.picker.Item[]
@@ -28,36 +27,22 @@ local M = {}
 ---@return kago.picker.State
 function M.new()
   return {
-    prompt_buf = nil,
-    prompt_win = nil,
-    list_buf = nil,
-    list_win = nil,
-    preview_buf = nil,
-    preview_win = nil,
-    source_name = nil,
-    source_def = nil,
     all_items = {},
     filtered = {},
     cursor_idx = 1,
     use_preview = false,
-    async_job = nil,
-    debounce_timer = nil,
-    origin_win = nil,
-    origin_buf = nil,
-    on_select = nil,
-    on_cancel = nil,
-    augroup = nil,
     source_opts = {},
-    on_esc = nil,
-    on_cursor_moved = nil,
     generation = 0,
   }
 end
 
+-- Drops the current items and outdates every load that has not delivered yet.
 ---@param state kago.picker.State
 function M.begin(state)
   state.generation = state.generation + 1
-  return state.generation
+  state.all_items = {}
+  state.filtered = {}
+  state.cursor_idx = 1
 end
 
 ---@param state kago.picker.State
@@ -98,63 +83,46 @@ function M.set_job(state, job)
 end
 
 ---@param state kago.picker.State
-function M.clear_augroup(state)
-  if state.augroup then
-    pcall(vim.api.nvim_del_augroup_by_id, state.augroup)
-    state.augroup = nil
+function M.stop_source(state)
+  M.cancel_timer(state)
+  M.cancel_job(state)
+  local source = state.source_def
+  if source and source.on_close then
+    source.on_close()
   end
 end
 
 ---@param state kago.picker.State
-function M.reset_session(state)
-  state.source_name = nil
+function M.cleanup(state)
+  if state.augroup then
+    pcall(vim.api.nvim_del_augroup_by_id, state.augroup)
+    state.augroup = nil
+  end
+  M.stop_source(state)
+
+  for _, win in ipairs({ state.prompt_win, state.list_win, state.preview_win }) do
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_close(win, true)
+    end
+  end
+  for _, buf in ipairs({ state.prompt_buf, state.list_buf, state.preview_buf }) do
+    if vim.api.nvim_buf_is_valid(buf) then
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end
+  end
+  state.prompt_win, state.list_win, state.preview_win = nil, nil, nil
+  state.prompt_buf, state.list_buf, state.preview_buf = nil, nil, nil
+
+  M.begin(state)
   state.source_def = nil
-  state.all_items = {}
-  state.filtered = {}
-  state.cursor_idx = 1
+  state.source_opts = {}
   state.use_preview = false
   state.origin_win = nil
   state.origin_buf = nil
   state.on_select = nil
   state.on_cancel = nil
-  state.source_opts = {}
   state.on_esc = nil
   state.on_cursor_moved = nil
-end
-
----@param state kago.picker.State
----@param on_close fun(source: kago.picker.Source?)?
-function M.cleanup(state, on_close)
-  M.clear_augroup(state)
-  M.cancel_timer(state)
-  M.cancel_job(state)
-
-  if on_close then
-    on_close(state.source_def)
-  end
-
-  for _, key in ipairs({ 'prompt_win', 'list_win', 'preview_win' }) do
-    local win = state[key]
-    if type(win) == 'number' then
-      local handle = math.floor(win)
-      if vim.api.nvim_win_is_valid(handle) then
-        vim.api.nvim_win_close(handle, true)
-      end
-    end
-    state[key] = nil
-  end
-  for _, key in ipairs({ 'prompt_buf', 'list_buf', 'preview_buf' }) do
-    local buf = state[key]
-    if type(buf) == 'number' then
-      local handle = math.floor(buf)
-      if vim.api.nvim_buf_is_valid(handle) then
-        vim.api.nvim_buf_delete(handle, { force = true })
-      end
-    end
-    state[key] = nil
-  end
-
-  M.reset_session(state)
 end
 
 return M

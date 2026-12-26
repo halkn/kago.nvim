@@ -13,18 +13,11 @@ function source.load(_, _, callback)
   return nil
 end
 
-function source.filter(_items, _query)
-  return _items
-end
-
 function source.on_query_change(query, ctx)
   ctx.cancel_job()
 
   if query == '' then
-    ctx.set_items({}, {})
-    ctx.render()
-    ctx.update_cursor()
-    ctx.update_preview()
+    ctx.show({})
     return
   end
 
@@ -37,41 +30,36 @@ function source.on_query_change(query, ctx)
       end
     end
     vim.schedule(function()
-      if not ctx.is_current_job(job) then
-        return
+      if ctx.is_current_job(job) then
+        ctx.show(items)
       end
-      ctx.set_items(items, items)
-      ctx.render()
-      ctx.update_cursor()
-      ctx.update_preview()
     end)
   end)
   ctx.set_job(job)
 end
 
-function source.on_accept(item)
+---@param item kago.picker.Item
+---@return string?, integer?
+local function location(item)
   local path, lnum = item.text:match('^([^:]+):(%d+):')
+  local line = tonumber(lnum)
+  return path, line and math.floor(line)
+end
+
+function source.on_accept(item)
+  local path, lnum = location(item)
   if path then
-    local line = tonumber(lnum)
-    file_open.open(path, nil, line and math.floor(line))
+    file_open.open(path, nil, lnum)
   end
 end
 
 function source.on_accept_split(item, split_cmd)
-  local path, lnum = item.text:match('^([^:]+):(%d+):')
+  local path, lnum = location(item)
   if path then
-    local line = tonumber(lnum)
-    file_open.open(path, split_cmd, line and math.floor(line))
+    file_open.open(path, split_cmd, lnum)
   end
 end
 
-function source.preview_file(item)
-  local path, lnum = item.text:match('^([^:]+):(%d+):')
-  if path then
-    local line = tonumber(lnum)
-    return path, line and math.floor(line)
-  end
-  return nil, nil
-end
+source.preview_file = location
 
 return source

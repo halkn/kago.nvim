@@ -69,25 +69,25 @@ local sources = {
   select = require('kago.picker.sources.select'),
 }
 
-local function is_active(generation, source_name)
-  return state.generation == generation and state.source_name == source_name
-end
-
 local function update_preview()
   preview.update_current(state)
 end
 
----@param source kago.picker.Source?
-local function close_source(source)
-  if source and source.on_close then
-    source.on_close()
-  end
+---@param delta integer
+local function move_cursor(delta)
+  ui.move_cursor(state, delta, update_preview)
+end
+
+local function refresh()
+  ui.render_list(state)
+  ui.update_cursor(state)
+  update_preview()
 end
 
 function M.close()
   local origin = state.origin_win
   local on_cancel = state.on_cancel
-  picker_state.cleanup(state, close_source)
+  picker_state.cleanup(state)
   win.restore_cursor()
   if origin and vim.api.nvim_win_is_valid(origin) then
     vim.api.nvim_set_current_win(origin)
@@ -99,26 +99,8 @@ function M.close()
   end
 end
 
-local function accept()
-  local item = state.filtered[state.cursor_idx]
-  local source = state.source_def
-  local on_select = state.on_select
-  if item then
-    state.on_cancel = nil
-  end
-  M.close()
-  if not item then
-    return
-  end
-  if on_select then
-    on_select(item)
-  elseif source and source.on_accept then
-    source.on_accept(item)
-  end
-end
-
----@param split_cmd kago.picker.Split
-local function accept_with_split(split_cmd)
+---@param split_cmd kago.picker.Split?
+local function accept(split_cmd)
   local item = state.filtered[state.cursor_idx]
   local source = state.source_def
   local on_select = state.on_select
@@ -132,22 +114,17 @@ local function accept_with_split(split_cmd)
   end
   if on_select then
     on_select(item)
-  elseif source and source.on_accept_split then
+  elseif source and split_cmd then
     source.on_accept_split(item, split_cmd, origin_buf)
+  elseif source then
+    source.on_accept(item)
   end
 end
 
----@param source kago.picker.Source?
----@param fallback string
----@return string
-local function source_title(source, fallback)
-  local title = source and source.title and source.title(state.source_opts)
-  return title or fallback
-end
-
 ---@param source kago.picker.Source
----@param title string
+---@param title string?
 local function apply_window_decorations(source, title)
+  title = title or (source.title and source.title(state.source_opts)) or source.name
   local prompt_win = state.prompt_win
   if prompt_win then
     pcall(vim.api.nvim_win_set_config, prompt_win, {
@@ -155,7 +132,7 @@ local function apply_window_decorations(source, title)
       title_pos = 'center',
     })
   end
-  local footer = source and source.footer
+  local footer = source.footer
   local list_win = state.list_win
   if list_win then
     pcall(vim.api.nvim_win_set_config, list_win, {
@@ -170,51 +147,46 @@ local function load_opts()
   return vim.tbl_extend('force', { origin_buf = state.origin_buf }, state.source_opts)
 end
 
----@param generation integer
----@param source_name string
+local function show_matches()
+  local query = ui.get_query(state)
+  state.filtered = ui.default_filter(state.all_items, query)
+  state.cursor_idx = 1
+  refresh()
+end
+
 ---@param source kago.picker.Source
----@return fun(items: kago.picker.Item[])
-local function on_loaded(generation, source_name, source)
-  return function(items)
-    if not is_active(generation, source_name) then
-      return
+local function load_items(source)
+  local generation = state.generation
+  local job = source.load(M.config, load_opts(), function(items)
+    if state.generation == generation then
+      state.all_items = items
+      show_matches()
     end
-    state.all_items = items
-    local query = ui.get_query(state)
-    state.filtered = query == '' and items or (source.filter or ui.default_filter)(items, query)
-    state.cursor_idx = 1
-    ui.render_list(state)
-    ui.update_cursor(state)
-    update_preview()
-  end
+  end)
+  picker_state.set_job(state, job)
 end
 
 local function reload()
-  local source, source_name = state.source_def, state.source_name
+  local source = state.source_def
   if not source then
     return
   end
-  source_name = assert(source_name)
-  local generation = picker_state.begin(state)
+  picker_state.begin(state)
   picker_state.cancel_job(state)
-  state.all_items = {}
-  state.filtered = {}
-  state.cursor_idx = 1
   ui.render_list(state)
-  apply_window_decorations(source, source_title(source, source_name))
-  picker_state.set_job(
-    state,
-    source.load(M.config, load_opts(), on_loaded(generation, source_name, source))
-  )
+  apply_window_decorations(source)
+  load_items(source)
 end
 
 ---@return kago.picker.SourceContext
 local function build_source_context()
   return {
     list_buf = assert(state.list_buf),
-    set_items = function(all, filtered)
-      state.all_items = all
-      state.filtered = filtered
+    show = function(items, cursor_idx)
+      state.all_items = items
+      state.filtered = items
+      state.cursor_idx = cursor_idx or state.cursor_idx
+      refresh()
     end,
     set_job = function(job)
       picker_state.set_job(state, job)
@@ -228,24 +200,12 @@ local function build_source_context()
     set_cursor_idx = function(idx)
       state.cursor_idx = idx
     end,
-    clamp_cursor = function()
-      state.cursor_idx = math.min(state.cursor_idx, math.max(1, #state.filtered))
-    end,
     get_current_item = function()
       return state.filtered[state.cursor_idx]
     end,
-    render = function()
-      ui.render_list(state)
-    end,
-    update_cursor = function()
-      ui.update_cursor(state)
-    end,
     update_preview = update_preview,
-    move_cursor = function(delta)
-      ui.move_cursor(state, delta, update_preview)
-    end,
+    move_cursor = move_cursor,
     accept = accept,
-    accept_split = accept_with_split,
     close = M.close,
     jump_to_text = function(text)
       for i, item in ipairs(state.filtered) do
@@ -282,91 +242,64 @@ local function build_source_context()
   }
 end
 
+---@param callback fun()
 local function debounce(callback)
-  return function(query)
-    local timer = vim.uv.new_timer()
-    if not timer then
-      return callback(query)
-    end
-    picker_state.set_timer(state, timer)
-    timer:start(
-      M.config.debounce_ms,
-      0,
-      vim.schedule_wrap(function()
-        if state.debounce_timer == timer then
-          picker_state.cancel_timer(state)
-          callback(query)
-        end
-      end)
-    )
+  local timer = vim.uv.new_timer()
+  if not timer then
+    callback()
+    return
   end
+  picker_state.set_timer(state, timer)
+  timer:start(
+    M.config.debounce_ms,
+    0,
+    vim.schedule_wrap(function()
+      if state.debounce_timer == timer then
+        picker_state.cancel_timer(state)
+        callback()
+      end
+    end)
+  )
 end
-
-local query_debounced
 
 local function on_query_change()
   local source = state.source_def
-  local query = ui.get_query(state)
-  if source and source.on_query_change then
-    if source.debounce_query then
-      if not query_debounced then
-        query_debounced = debounce(function(debounced_query)
-          source.on_query_change(debounced_query, build_source_context())
-        end)
-      end
-      query_debounced(query)
-    else
-      source.on_query_change(query, build_source_context())
-    end
+  local search = source and source.on_query_change
+  if not source or not search then
+    show_matches()
     return
   end
-
-  local filter = source and source.filter or ui.default_filter
-  state.filtered = filter(state.all_items, query)
-  state.cursor_idx = 1
-  ui.render_list(state)
-  ui.update_cursor(state)
-  update_preview()
+  local query = ui.get_query(state)
+  local function run()
+    search(query, build_source_context())
+  end
+  if source.debounce_query then
+    debounce(run)
+  else
+    run()
+  end
 end
-
-local source_keymap_lhs = {}
 
 ---@param source kago.picker.Source
 local function set_source_keymaps(source)
-  if state.prompt_buf and vim.api.nvim_buf_is_valid(state.prompt_buf) then
-    for _, lhs in ipairs(source_keymap_lhs) do
-      pcall(vim.keymap.del, 'i', lhs, { buf = state.prompt_buf })
-    end
-  end
-  source_keymap_lhs = {}
-  if not source.keymaps then
-    return
-  end
   local opts = { silent = true, buf = state.prompt_buf }
-  for lhs, callback in pairs(source.keymaps) do
+  for lhs, callback in pairs(source.keymaps or {}) do
     vim.keymap.set('i', lhs, function()
       callback(build_source_context())
     end, opts)
-    table.insert(source_keymap_lhs, lhs)
   end
 end
 
----@param source_name string
 ---@param source kago.picker.Source
 ---@param opts kago.picker.OpenOptions
-local function start_source(source_name, source, opts)
-  local generation = picker_state.begin(state)
-  state.source_name = source_name
+local function start_source(source, opts)
+  picker_state.begin(state)
   state.source_def = source
-  state.all_items = {}
-  state.filtered = {}
-  state.cursor_idx = 1
   state.source_opts = {}
   state.on_esc = nil
   state.on_cursor_moved = nil
-  query_debounced = nil
 
-  apply_window_decorations(source, opts.title or source_title(source, source_name))
+  apply_window_decorations(source, opts.title)
   set_source_keymaps(source)
 
   if source.on_open then
@@ -379,10 +312,7 @@ local function start_source(source_name, source, opts)
     ui.update_cursor(state)
     return
   end
-  picker_state.set_job(
-    state,
-    source.load(M.config, load_opts(), on_loaded(generation, source_name, source))
-  )
+  load_items(source)
 end
 
 function M._switch_source(target_name)
@@ -390,14 +320,15 @@ function M._switch_source(target_name)
   if not target then
     return
   end
-  picker_state.cancel_timer(state)
-  picker_state.cancel_job(state)
-  close_source(state.source_def)
+  picker_state.stop_source(state)
 
   if state.prompt_buf and vim.api.nvim_buf_is_valid(state.prompt_buf) then
+    for lhs in pairs(state.source_def and state.source_def.keymaps or {}) do
+      pcall(vim.keymap.del, 'i', lhs, { buf = state.prompt_buf })
+    end
     vim.api.nvim_buf_set_lines(state.prompt_buf, 0, -1, false, { '> ' })
   end
-  start_source(target_name, target, {})
+  start_source(target, {})
 
   if not target.on_open then
     win.restore_cursor()
@@ -441,17 +372,19 @@ end
 local function set_prompt_keymaps()
   local opts = { silent = true, buf = state.prompt_buf }
   vim.keymap.set('i', { '<C-n>', '<Down>' }, function()
-    ui.move_cursor(state, 1, update_preview)
+    move_cursor(1)
   end, opts)
   vim.keymap.set('i', { '<C-p>', '<Up>' }, function()
-    ui.move_cursor(state, -1, update_preview)
+    move_cursor(-1)
   end, opts)
-  vim.keymap.set('i', '<CR>', accept, opts)
+  vim.keymap.set('i', '<CR>', function()
+    accept()
+  end, opts)
   vim.keymap.set('i', '<C-v>', function()
-    accept_with_split('vsplit')
+    accept('vsplit')
   end, opts)
   vim.keymap.set('i', '<C-x>', function()
-    accept_with_split('split')
+    accept('split')
   end, opts)
   vim.keymap.set('i', '<Esc>', function()
     if state.on_esc then
@@ -486,14 +419,9 @@ function M.open(source_name, opts)
   state.on_select = opts.on_select
   state.on_cancel = opts.on_cancel
   state.use_preview = source.use_preview or false
-  state.source_opts = {}
 
-  local prompt_buf, prompt_win, list_buf, list_win, preview_buf, preview_win = win.create_windows(
-    win.calc_layout(M.config),
-    opts.title or source_title(source, source_name),
-    state.use_preview,
-    source.footer
-  )
+  local prompt_buf, prompt_win, list_buf, list_win, preview_buf, preview_win =
+    win.create_windows(win.calc_layout(M.config), state.use_preview)
   state.prompt_buf, state.prompt_win = prompt_buf, prompt_win
   state.list_buf, state.list_win = list_buf, list_win
   state.preview_buf, state.preview_win = preview_buf, preview_win
@@ -503,7 +431,7 @@ function M.open(source_name, opts)
   vim.cmd('startinsert!')
   set_prompt_keymaps()
   setup_autocmds()
-  start_source(source_name, source, opts)
+  start_source(source, opts)
 end
 
 ---@param opts kago.picker.Config?

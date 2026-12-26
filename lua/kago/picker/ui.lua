@@ -65,12 +65,19 @@ function M.apply_match_highlights(state)
       local display = item.display or item.text
       local offset = source and source.match_highlight_offset and source.match_highlight_offset()
         or (#display - #item.text)
-      for _, pos in ipairs(item._match_pos) do
-        local col = math.floor(offset + pos)
-        pcall(vim.api.nvim_buf_set_extmark, state.list_buf, match_ns, i - 1, col, {
-          end_col = col + 1,
-          hl_group = 'PickerMatch',
-        })
+      local positions = item._match_pos
+      ---@type integer?
+      local first
+      for j, pos in ipairs(positions) do
+        first = first or pos
+        -- One mark per run of adjacent matches: a long list has far fewer runs than characters.
+        if positions[j + 1] ~= pos + 1 then
+          pcall(vim.api.nvim_buf_set_extmark, state.list_buf, match_ns, i - 1, offset + first, {
+            end_col = offset + pos + 1,
+            hl_group = 'PickerMatch',
+          })
+          first = nil
+        end
       end
     end
   end

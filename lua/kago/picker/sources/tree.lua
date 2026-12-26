@@ -10,20 +10,38 @@ local source = {
 }
 
 ---@class kago.picker.TreeState
----@field root kago.picker.TreeNode?
+---@field root kago.picker.TreeNode
 ---@field open_dirs table<string, boolean?>
 ---@field all_files kago.picker.Item[]?
 ---@field nav_mode boolean
----@field generation integer
 
----@type kago.picker.TreeState
-local tree_state = {
-  root = nil,
-  open_dirs = {},
-  all_files = nil,
-  nav_mode = false,
-  generation = 0,
-}
+---@return kago.picker.TreeState
+local function new_state()
+  return {
+    root = { name = '.', path = '.', is_dir = true },
+    open_dirs = {},
+    nav_mode = false,
+  }
+end
+
+-- Replaced for every session, so a file list that arrives late lands in a table nobody reads.
+local tree_state = new_state()
+
+---@param a kago.picker.TreeNode
+---@param b kago.picker.TreeNode
+local function dirs_first(a, b)
+  if a.is_dir ~= b.is_dir then
+    return a.is_dir
+  end
+  return a.name < b.name
+end
+
+---@param item kago.picker.Item?
+---@return kago.picker.TreeNode?
+local function dir_of(item)
+  local node = item and item._tree_node
+  return node and node.is_dir and node or nil
+end
 
 ---@param node kago.picker.TreeNode
 local function ensure_children(node)
@@ -52,12 +70,26 @@ local function ensure_children(node)
       children = nil,
     })
   end
-  table.sort(node.children, function(a, b)
-    if a.is_dir ~= b.is_dir then
-      return a.is_dir
-    end
-    return a.name < b.name
-  end)
+  table.sort(node.children, dirs_first)
+end
+
+---@param node kago.picker.TreeNode
+---@param depth integer
+---@param expanded boolean?
+---@return kago.picker.Item
+local function make_item(node, depth, expanded)
+  local marker
+  if node.is_dir then
+    marker = expanded and '\xef\x81\xbc ' or '\xef\x81\xbb '
+  else
+    local icon = icons.get_icon(node.name) or ''
+    marker = icon ~= '' and (icon .. ' ') or '  '
+  end
+  return {
+    text = node.path,
+    display = string.rep('  ', depth) .. marker .. node.name,
+    _tree_node = node,
+  }
 end
 
 ---@return kago.picker.Item[]
@@ -65,115 +97,66 @@ local function flatten()
   local items = {}
   local function walk(node, depth)
     ensure_children(node)
-    if not node.children then
-      return
-    end
     for _, child in ipairs(node.children) do
-      local indent = string.rep('  ', depth)
-      local display
-      if child.is_dir then
-        local expanded = tree_state.open_dirs[child.path]
-        local dir_icon = expanded and '\xef\x81\xbc' or '\xef\x81\xbb'
-        display = indent .. dir_icon .. ' ' .. child.name
-      else
-        local icon = icons.get_icon(child.name) or ''
-        display = indent .. (icon ~= '' and (icon .. ' ') or '  ') .. child.name
-      end
-      table.insert(items, {
-        text = child.path,
-        display = display,
-        _tree_node = child,
-      })
-      if child.is_dir and tree_state.open_dirs[child.path] then
+      local expanded = child.is_dir and tree_state.open_dirs[child.path]
+      table.insert(items, make_item(child, depth, expanded))
+      if expanded then
         walk(child, depth + 1)
       end
     end
   end
-  if tree_state.root then
-    walk(tree_state.root, 0)
-  end
+  walk(tree_state.root, 0)
   return items
 end
 
 ---@param matched_items kago.picker.Item[]
+---@param positions integer[][] matched positions in the text of each item
 ---@return kago.picker.Item[]
-local function build_filtered(matched_items)
-  local root = { children = {} }
-  local node_map = { [''] = root }
-  ---@type table<string, integer[]>
-  local match_pos_map = {}
+local function build_filtered(matched_items, positions)
+  local root = { name = '.', path = '.', is_dir = true, children = {} }
+  ---@type table<string, kago.picker.TreeNode?>
+  local nodes = {}
+  ---@type table<string, integer[]?>
+  local match_positions = {}
 
-  for _, item in ipairs(matched_items) do
-    local parts = vim.split(item.text, '/')
-    local parent = root
-    local current_path = ''
-    for i = 1, #parts do
-      current_path = i == 1 and parts[i] or (current_path .. '/' .. parts[i])
-      if not node_map[current_path] then
-        local node = {
-          name = parts[i],
-          path = current_path,
-          is_dir = (i < #parts),
-          children = {},
-        }
-        node_map[current_path] = node
-        table.insert(parent.children, node)
-      end
-      parent = node_map[current_path]
+  ---@param path string
+  ---@param is_dir boolean
+  ---@return kago.picker.TreeNode
+  local function add(path, is_dir)
+    local node = nodes[path]
+    if not node then
+      local dir, name = path:match('^(.+)/([^/]*)$')
+      node = { name = name or path, path = path, is_dir = is_dir, children = {} }
+      nodes[path] = node
+      local parent = dir and add(dir, true) or root
+      table.insert(assert(parent.children), node)
     end
-    if item._match_pos then
-      match_pos_map[item.text] = item._match_pos
-    end
+    return node
   end
-
-  local function sort_tree(node)
-    if node.children then
-      table.sort(node.children, function(a, b)
-        if a.is_dir ~= b.is_dir then
-          return a.is_dir
-        end
-        return a.name < b.name
-      end)
-      for _, child in ipairs(node.children) do
-        sort_tree(child)
-      end
-    end
+  for i, item in ipairs(matched_items) do
+    add(item.text, false)
+    match_positions[item.text] = positions[i]
   end
-  sort_tree(root)
 
   local items = {}
   local function walk(node, depth)
-    for _, child in ipairs(node.children or {}) do
-      local indent = string.rep('  ', depth)
-      local display
-      if child.is_dir then
-        display = indent .. '\xef\x81\xbc ' .. child.name
-      else
-        local icon = icons.get_icon(child.name) or ''
-        display = indent .. (icon ~= '' and (icon .. ' ') or '  ') .. child.name
-      end
-      local flat_item = {
-        text = child.path,
-        display = display,
-        _tree_node = child,
-      }
-      local positions = match_pos_map[child.path]
-      if positions and not child.is_dir then
-        local name_start = #child.path - #child.name
-        local prefix_len = #display - #child.name
-        local mapped = {}
-        for _, pos in ipairs(positions) do
-          if pos >= name_start then
-            table.insert(mapped, prefix_len + (pos - name_start))
-          end
-        end
-        if #mapped > 0 then
-          flat_item._match_pos = mapped
-        end
-      end
-      table.insert(items, flat_item)
+    table.sort(node.children, dirs_first)
+    for _, child in ipairs(node.children) do
+      local item = make_item(child, depth, true)
+      table.insert(items, item)
       if child.is_dir then
         walk(child, depth + 1)
+      else
+        -- Matches are positions in the path; only those in the file name are on this row.
+        local name_start = #child.path - #child.name
+        local shift = #item.display - #child.path
+        local mapped = {}
+        for _, pos in ipairs(match_positions[child.path] or {}) do
+          if pos >= name_start then
+            table.insert(mapped, pos + shift)
+          end
+        end
+        item._match_pos = #mapped > 0 and mapped or nil
       end
     end
   end
@@ -181,16 +164,15 @@ local function build_filtered(matched_items)
   return items
 end
 
--- The tree renders itself through ctx.set_items() in on_open, so the loader only
--- fills tree_state.all_files and never reports back.
+-- The tree renders itself through ctx.show() in on_open, so the loader only fills
+-- all_files and never reports back.
 function source.load(config, _, _callback)
-  tree_state.generation = tree_state.generation + 1
-  local generation = tree_state.generation
+  local session = tree_state
   local cmd = { 'rg', '--files', '--hidden' }
   for _, glob in ipairs(config.exclude_globs) do
     vim.list_extend(cmd, { '--glob', glob })
   end
-  local job = vim.system(cmd, { text = true }, function(result)
+  return vim.system(cmd, { text = true }, function(result)
     local items = {}
     if result.code == 0 and result.stdout then
       for line in result.stdout:gmatch('[^\n]+') do
@@ -198,65 +180,44 @@ function source.load(config, _, _callback)
       end
     end
     vim.schedule(function()
-      if tree_state.generation == generation then
-        tree_state.all_files = items
-      end
+      session.all_files = items
     end)
   end)
-  return job
 end
 
 function source.on_open(ctx)
-  tree_state.generation = tree_state.generation + 1
-  tree_state.root = { name = '.', path = '.', is_dir = true, children = nil }
-  tree_state.open_dirs = {}
-  tree_state.all_files = nil
-  tree_state.nav_mode = false
-  ensure_children(tree_state.root)
-  local items = flatten()
-  ctx.set_items(items, items)
-  ctx.render()
-  ctx.update_cursor()
-  ctx.update_preview()
+  tree_state = new_state()
+  ctx.show(flatten())
 
-  local function expand(accept_fn)
+  ---@param dir kago.picker.TreeNode
+  ---@param open boolean?
+  local function set_open(dir, open)
+    tree_state.open_dirs[dir.path] = open
+    ctx.show(flatten())
+  end
+
+  local function expand()
     local item = ctx.get_current_item()
-    if not item or not item._tree_node then
-      return
-    end
-    local node = item._tree_node
-    if node.is_dir then
-      tree_state.open_dirs[node.path] = true
-      ensure_children(node)
-      local new_items = flatten()
-      ctx.set_items(new_items, new_items)
-      ctx.render()
-      ctx.update_cursor()
-      ctx.update_preview()
-    else
-      accept_fn()
+    local dir = dir_of(item)
+    if dir then
+      set_open(dir, true)
+    elseif item then
+      ctx.accept()
     end
   end
 
   local function collapse()
     local item = ctx.get_current_item()
-    if not item or not item._tree_node then
+    if not item then
       return
     end
-    local node = item._tree_node
-    if node.is_dir and tree_state.open_dirs[node.path] then
-      tree_state.open_dirs[node.path] = nil
-      local new_items = flatten()
-      ctx.set_items(new_items, new_items)
-      ctx.clamp_cursor()
-      ctx.render()
-      ctx.update_cursor()
-      ctx.update_preview()
-    else
-      local parent_path = vim.fn.fnamemodify(node.path, ':h')
-      if parent_path == '.' or parent_path == '' then
-        return
-      end
+    local dir = dir_of(item)
+    if dir and tree_state.open_dirs[dir.path] then
+      set_open(dir, nil)
+      return
+    end
+    local parent_path = vim.fn.fnamemodify(item.text, ':h')
+    if parent_path ~= '.' and parent_path ~= '' then
       ctx.jump_to_text(parent_path)
     end
   end
@@ -282,43 +243,29 @@ function source.on_open(ctx)
   vim.keymap.set('n', 'k', function()
     ctx.move_cursor(-1)
   end, opts)
-  vim.keymap.set('n', 'l', function()
-    expand(ctx.accept)
-  end, opts)
-  vim.keymap.set('n', 'h', function()
-    collapse()
-  end, opts)
+  vim.keymap.set('n', 'l', expand, opts)
+  vim.keymap.set('n', 'h', collapse, opts)
   vim.keymap.set('n', '<CR>', function()
-    local item = ctx.get_current_item()
-    if item and item._tree_node and item._tree_node.is_dir then
-      if tree_state.open_dirs[item._tree_node.path] then
-        collapse()
-      else
-        expand(ctx.accept)
-      end
+    local dir = dir_of(ctx.get_current_item())
+    if dir then
+      set_open(dir, not tree_state.open_dirs[dir.path] or nil)
     else
       ctx.accept()
     end
   end, opts)
-  vim.keymap.set('n', { '/', 'i' }, function()
-    enter_search_mode()
-  end, opts)
-  vim.keymap.set('n', { '<Esc>', 'q' }, function()
-    ctx.close()
-  end, opts)
+  vim.keymap.set('n', { '/', 'i' }, enter_search_mode, opts)
+  vim.keymap.set('n', { '<Esc>', 'q' }, ctx.close, opts)
   vim.keymap.set('n', '<C-v>', function()
-    ctx.accept_split('vsplit')
+    ctx.accept('vsplit')
   end, opts)
   vim.keymap.set('n', '<C-x>', function()
-    ctx.accept_split('split')
+    ctx.accept('split')
   end, opts)
   vim.keymap.set('n', '<C-t>', function()
     ctx.switch_source('files')
   end, opts)
 
-  ctx.set_on_esc(function()
-    enter_nav_mode()
-  end)
+  ctx.set_on_esc(enter_nav_mode)
 
   ctx.set_on_cursor_moved(function(idx)
     if tree_state.nav_mode then
@@ -331,55 +278,40 @@ function source.on_open(ctx)
 end
 
 function source.on_close()
-  tree_state.generation = tree_state.generation + 1
-  tree_state.root = nil
-  tree_state.open_dirs = {}
-  tree_state.all_files = nil
-  tree_state.nav_mode = false
+  tree_state = new_state()
 end
 
 function source.on_query_change(query, ctx)
   if query == '' then
-    local items = flatten()
-    ctx.set_items(items, items)
-    ctx.set_cursor_idx(1)
+    ctx.show(flatten(), 1)
   elseif tree_state.all_files then
-    local r = vim.fn.matchfuzzypos(tree_state.all_files, query, { key = 'text' })
-    local matched, positions = r[1] or {}, r[2] or {}
-    for i = 1, #matched do
-      matched[i]._match_pos = positions[i]
-    end
-    local items = build_filtered(matched)
-    ctx.set_items(items, items)
-    ctx.set_cursor_idx(1)
+    local result = vim.fn.matchfuzzypos(tree_state.all_files, query, { key = 'text' })
+    local items = build_filtered(result[1] or {}, result[2] or {})
+    local first_file = 1
     for i, item in ipairs(items) do
-      if not (item._tree_node and item._tree_node.is_dir) then
-        ctx.set_cursor_idx(i)
+      if not dir_of(item) then
+        first_file = i
         break
       end
     end
+    ctx.show(items, first_file)
   end
-  ctx.render()
-  ctx.update_cursor()
-  ctx.update_preview()
 end
 
 function source.on_accept(item)
-  if item._tree_node and item._tree_node.is_dir then
-    return
+  if not dir_of(item) then
+    file_open.open(item.text)
   end
-  file_open.open(item.text)
 end
 
 function source.on_accept_split(item, split_cmd)
-  if item._tree_node and item._tree_node.is_dir then
-    return
+  if not dir_of(item) then
+    file_open.open(item.text, split_cmd)
   end
-  file_open.open(item.text, split_cmd)
 end
 
 function source.update_preview(item, preview_file)
-  if item._tree_node and item._tree_node.is_dir then
+  if dir_of(item) then
     return 'clear'
   end
   preview_file(item.text, nil)
