@@ -52,6 +52,7 @@
 ---@field match_highlight_offset? fun(): integer
 
 ---@class kago.picker.SourceContext
+---@field config kago.picker.Config
 ---@field list_buf integer
 ---@field show fun(items: kago.picker.Item[], cursor_idx: integer?)
 ---@field set_job fun(job: kago.picker.Job?)

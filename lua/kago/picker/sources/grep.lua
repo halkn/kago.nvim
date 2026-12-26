@@ -21,8 +21,14 @@ function source.on_query_change(query, ctx)
     return
   end
 
+  local cmd = { 'rg', '--vimgrep', '--smart-case', '--hidden' }
+  for _, glob in ipairs(ctx.config.exclude_globs) do
+    vim.list_extend(cmd, { '--glob', glob })
+  end
+  vim.list_extend(cmd, { '--', query })
+
   local job
-  job = vim.system({ 'rg', '--vimgrep', '--', query }, { text = true }, function(result)
+  job = vim.system(cmd, { text = true }, function(result)
     local items = {}
     if result.stdout then
       for line in result.stdout:gmatch('[^\n]+') do

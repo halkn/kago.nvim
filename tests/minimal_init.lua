@@ -15,3 +15,5 @@ vim.o.shell = '/bin/sh'
 vim.o.packpath = ''
 vim.o.loadplugins = false
 vim.env.NVIM_LOG_FILE = '/dev/null'
+-- A personal ripgrep config can turn on smart case or hidden files and hide a missing flag.
+vim.env.RIPGREP_CONFIG_PATH = nil
