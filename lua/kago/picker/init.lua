@@ -371,10 +371,10 @@ end
 
 local function set_prompt_keymaps()
   local opts = { silent = true, buf = state.prompt_buf }
-  vim.keymap.set('i', { '<C-n>', '<Down>' }, function()
+  vim.keymap.set('i', { '<C-n>', '<C-j>', '<Down>' }, function()
     move_cursor(1)
   end, opts)
-  vim.keymap.set('i', { '<C-p>', '<Up>' }, function()
+  vim.keymap.set('i', { '<C-p>', '<C-k>', '<Up>' }, function()
     move_cursor(-1)
   end, opts)
   vim.keymap.set('i', '<CR>', function()
