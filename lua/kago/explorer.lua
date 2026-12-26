@@ -6,11 +6,13 @@ local git = require('kago.explorer.git')
 local filter = require('kago.explorer.filter')
 local preview = require('kago.explorer.preview')
 
----@class kago.explorer.Entry
+---@class kago.explorer.Node
 ---@field path string
 ---@field name string
 ---@field dir boolean
 ---@field link boolean
+
+---@class kago.explorer.Entry: kago.explorer.Node
 ---@field depth integer
 ---@field name_col integer?
 ---@field name_end integer?
@@ -82,7 +84,9 @@ local function refresh_git(state)
   state.git_cancel = git.fetch(state.root, function(statuses, err)
     state.git_cancel = nil
     state.git_status = statuses
-    view.render_git(state)
+    if visible(state) then
+      view.render_git(state)
+    end
     if err then
       notify(err)
     end
@@ -101,8 +105,7 @@ local function reset_filter(state)
 end
 
 ---@param state kago.explorer.State
-local function release(state)
-  state.win, state.buf = nil, nil
+local function stop(state)
   reset_filter(state)
   if state.preview then
     state.preview:hide()
@@ -111,6 +114,12 @@ local function release(state)
     state.git_cancel()
     state.git_cancel = nil
   end
+end
+
+---@param state kago.explorer.State
+local function release(state)
+  state.win, state.buf = nil, nil
+  stop(state)
 end
 
 ---@param state kago.explorer.State
@@ -182,6 +191,26 @@ local function change_root(state, path)
   return true
 end
 
+-- Expands the directories from below the root down to path.
+---@param state kago.explorer.State
+---@param path string
+---@return boolean # false when path is outside the root
+local function expand_to(state, path)
+  local dirs = {}
+  while path ~= state.root do
+    dirs[#dirs + 1] = path
+    local parent = vim.fs.dirname(path)
+    if parent == path then
+      return false
+    end
+    path = parent
+  end
+  for _, dir in ipairs(dirs) do
+    state.expanded[dir] = true
+  end
+  return true
+end
+
 ---@param state kago.explorer.State
 local function accept(state)
   local entry = current(state)
@@ -191,15 +220,7 @@ local function accept(state)
   if entry.dir then
     if state.filter and state.filter.query ~= '' then
       reset_filter(state)
-      local path = entry.path
-      while path ~= state.root do
-        state.expanded[path] = true
-        local parent = vim.fs.dirname(path)
-        if not parent or parent == path then
-          break
-        end
-        path = parent
-      end
+      expand_to(state, entry.path)
       state.selected = entry.path
       render(state)
       return
@@ -335,21 +356,8 @@ function M.open(opts)
       return
     end
     local file = vim.api.nvim_buf_get_name(0)
-    local parent = vim.fs.dirname(file)
-    local ancestors = {}
-    while parent and parent ~= state.root do
-      ancestors[#ancestors + 1] = parent
-      local next_parent = vim.fs.dirname(parent)
-      if next_parent == parent then
-        break
-      end
-      parent = next_parent
-    end
-    if parent == state.root then
+    if expand_to(state, vim.fs.dirname(file)) then
       state.selected = file
-      for _, path in ipairs(ancestors) do
-        state.expanded[path] = true
-      end
     end
     states[tab] = state
   elseif opts and opts.root then
@@ -406,14 +414,7 @@ function M.close()
     return
   end
   remember(state)
-  reset_filter(state)
-  if state.preview then
-    state.preview:hide()
-  end
-  if state.git_cancel then
-    state.git_cancel()
-    state.git_cancel = nil
-  end
+  stop(state)
   if #vim.api.nvim_tabpage_list_wins(0) == 1 then
     vim.cmd('rightbelow vnew')
   end
@@ -505,18 +506,9 @@ function M.setup()
   vim.api.nvim_create_autocmd('TabClosed', {
     group = group,
     callback = function()
-      for tab in pairs(states) do
+      for tab, state in pairs(states) do
         if not vim.api.nvim_tabpage_is_valid(tab) then
-          local state = states[tab]
-          if state then
-            reset_filter(state)
-            if state.preview then
-              state.preview:hide()
-            end
-          end
-          if state and state.git_cancel then
-            state.git_cancel()
-          end
+          stop(state)
           states[tab] = nil
         end
       end

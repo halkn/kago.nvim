@@ -12,6 +12,7 @@ function M.collect(state, on_error)
   ---@param path string
   ---@param depth integer
   local function scan(path, depth)
+    ---@type kago.explorer.Node[]
     local children = {}
     if search and filtering then
       children = search.children[path] or {}
@@ -28,7 +29,6 @@ function M.collect(state, on_error)
             name = name,
             dir = kind == 'directory',
             link = kind == 'link',
-            depth = depth,
           }
         end
       end
@@ -40,10 +40,15 @@ function M.collect(state, on_error)
       return a.name < b.name
     end)
     for _, child in ipairs(children) do
-      local entry = vim.tbl_extend('force', {}, child, { depth = depth })
-      entries[#entries + 1] = entry
-      if entry.dir and (filtering or state.expanded[entry.path]) then
-        scan(entry.path, depth + 1)
+      entries[#entries + 1] = {
+        path = child.path,
+        name = child.name,
+        dir = child.dir,
+        link = child.link,
+        depth = depth,
+      }
+      if child.dir and (filtering or state.expanded[child.path]) then
+        scan(child.path, depth + 1)
       end
     end
   end

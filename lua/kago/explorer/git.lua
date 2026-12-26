@@ -35,16 +35,10 @@ function M.status(statuses, path)
   if statuses[path] then
     return statuses[path]
   end
-  local parent = vim.fs.dirname(path)
-  while parent do
+  for parent in vim.fs.parents(path) do
     if statuses[parent] == '!!' then
       return '!!'
     end
-    local next_parent = vim.fs.dirname(parent)
-    if next_parent == parent then
-      break
-    end
-    parent = next_parent
   end
 end
 
