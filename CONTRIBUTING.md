@@ -28,7 +28,8 @@ Keep cases independent, create temporary files in fixtures, and release windows,
 process stubs after use. A lifecycle scenario can stay in one case when its steps share state.
 
 Give every case and nested `describe` in a block a unique name, and use at most one `before_each`
-and one `after_each` per block. The emulation silently keeps only the last of any duplicates.
+and one `after_each` per block. mini.test would silently keep only the last of any duplicates, so
+`tests/run_file.lua` rejects them when it loads a spec.
 
 For value comparisons, use `local eq = require('mini.test').expect.equality` and
 `eq(expected, actual)`. A custom failure message goes in a table:
