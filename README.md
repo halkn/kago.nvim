@@ -86,7 +86,11 @@ vim.keymap.set('n', '<Leader>f', picker.files)
 
 Open other built-in sources with `picker.buffers()`, `picker.grep()`, `picker.buf_lines()` or
 `picker.git()`. `picker.open('files')` accepts a source name, and `picker.close()` closes the
-current picker. To use Picker for `vim.ui.select`, assign its standalone adapter explicitly:
+current picker.
+
+`grep` ignores case unless the query contains an uppercase letter.
+
+To use Picker for `vim.ui.select`, assign its standalone adapter explicitly:
 
 ```lua
 vim.ui.select = picker.ui_select

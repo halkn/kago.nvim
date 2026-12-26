@@ -195,6 +195,49 @@ local function git_source_is_async()
   assert(ok, err)
 end
 
+---@return integer
+local function picker_list_buf()
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[buf].filetype == 'picker_list' then
+      return buf
+    end
+  end
+  error('missing picker list')
+end
+
+---@param files table<string, string[]>
+---@param query string
+---@return string[]
+local function grep_results(files, query)
+  local dir = tempname()
+  for name, lines in pairs(files) do
+    local path = dir .. '/' .. name
+    vim.fn.mkdir(vim.fs.dirname(path), 'p')
+    vim.fn.writefile(lines, path)
+  end
+  local cwd = assert(vim.uv.cwd())
+  vim.fn.chdir(dir)
+  local ok, result = pcall(function()
+    picker.open('grep')
+    local prompt = vim.api.nvim_get_current_buf()
+    local list = picker_list_buf()
+    vim.wait(20)
+    vim.api.nvim_buf_set_lines(prompt, 0, -1, false, { '> ' .. query })
+    vim.api.nvim_exec_autocmds('TextChangedI', { buf = prompt })
+    local lines = {}
+    vim.wait(2000, function()
+      lines = vim.api.nvim_buf_get_lines(list, 0, -1, false)
+      return lines[1] ~= ''
+    end)
+    table.sort(lines)
+    return lines
+  end)
+  picker.close()
+  vim.fn.chdir(cwd)
+  assert(ok, result)
+  return result
+end
+
 describe('picker', function()
   after_each(function()
     vim.cmd('set autocomplete&')
@@ -355,4 +398,15 @@ describe('picker', function()
   end)
   it('previews requested lines beyond the read limit', preview_beyond_read_limit)
   it('loads Git asynchronously and cancels stale results', git_source_is_async)
+
+  it('grep ignores case for a lowercase query', function()
+    eq(
+      { 'a.txt:1:1:Needle', 'a.txt:2:1:needle' },
+      grep_results({ ['a.txt'] = { 'Needle', 'needle' } }, 'needle')
+    )
+  end)
+
+  it('grep respects case for a query with an uppercase letter', function()
+    eq({ 'a.txt:1:1:Needle' }, grep_results({ ['a.txt'] = { 'Needle', 'needle' } }, 'Needle'))
+  end)
 end)
