@@ -307,20 +307,23 @@ describe('picker', function()
     assert(accepted.idx == 2, 'on_choice must receive the item index')
   end)
 
-  it('keeps filtering on the text around <C-j>', function()
-    ---@type string?
-    local accepted
-    picker.ui_select({ 'bat', 'beta' }, {}, function(value)
-      accepted = value
+  for keys, expected in pairs({ ['<C-j>'] = 'b2', ['<C-j><C-j><C-k>'] = 'b2', ['<C-k>'] = 'b3' }) do
+    it('moves between filtered items without editing the query on ' .. keys, function()
+      ---@type string?
+      local accepted
+      picker.ui_select({ 'a', 'b1', 'b2', 'b3' }, {}, function(value)
+        accepted = value
+      end)
+      vim.wait(100)
+      local prompt = vim.api.nvim_get_current_buf()
+      feed('Ab')
+      vim.api.nvim_exec_autocmds('TextChangedI', { buf = prompt })
+      feed('A' .. keys)
+      eq({ '> b' }, vim.api.nvim_buf_get_lines(prompt, 0, -1, false))
+      feed('A<CR>')
+      eq(expected, accepted)
     end)
-    vim.wait(100)
-    local prompt = vim.api.nvim_get_current_buf()
-    feed('Ab<C-j>e')
-    eq({ '> be' }, vim.api.nvim_buf_get_lines(prompt, 0, -1, false))
-    vim.api.nvim_exec_autocmds('TextChangedI', { buf = prompt })
-    feed('A<CR>')
-    eq('beta', accepted)
-  end)
+  end
 
   it('filter preserves identity and clears stale highlights', function()
     local alpha, beta = { text = 'alpha' }, { text = 'beta' }

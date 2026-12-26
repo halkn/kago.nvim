@@ -371,10 +371,10 @@ end
 
 local function set_prompt_keymaps()
   local opts = { silent = true, buf = state.prompt_buf }
-  vim.keymap.set('i', { '<C-n>', '<Down>' }, function()
+  vim.keymap.set('i', { '<C-n>', '<C-j>', '<Down>' }, function()
     move_cursor(1)
   end, opts)
-  vim.keymap.set('i', { '<C-p>', '<Up>' }, function()
+  vim.keymap.set('i', { '<C-p>', '<C-k>', '<Up>' }, function()
     move_cursor(-1)
   end, opts)
   vim.keymap.set('i', '<CR>', function()
@@ -400,8 +400,6 @@ local function set_prompt_keymaps()
   vim.keymap.set('i', '<C-a>', '<Home>', opts)
   vim.keymap.set('i', '<C-e>', '<End>', opts)
   vim.keymap.set('i', '<C-h>', '<BS>', opts)
-  -- Neovim submits a prompt buffer on <C-j>, leaving the query on a line the filter does not read.
-  vim.keymap.set('i', '<C-j>', '<Nop>', opts)
 end
 
 ---@param source_name string
