@@ -274,13 +274,13 @@ function Filter:open_input(parent, actions)
   end
   vim.keymap.set(
     { 'n', 'i' },
-    { '<C-n>', '<Down>' },
+    { '<C-n>', '<C-j>', '<Down>' },
     move(1),
     { buf = buf, desc = 'Next explorer result' }
   )
   vim.keymap.set(
     { 'n', 'i' },
-    { '<C-p>', '<Up>' },
+    { '<C-p>', '<C-k>', '<Up>' },
     move(-1),
     { buf = buf, desc = 'Previous explorer result' }
   )

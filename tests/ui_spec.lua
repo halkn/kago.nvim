@@ -34,6 +34,27 @@ local function input_reports_empty_confirm()
   assert(got == '', 'a confirmed empty line is not a cancel')
 end
 
+local function input_ignores_ctrl_j()
+  local got
+  input.input({ prompt = 'Name' }, function(value)
+    got = value
+  end)
+  feed('ibe<C-j>ta<CR>')
+  assert(got == 'beta', 'text typed after <C-j> must be confirmed too')
+end
+
+local function input_keeps_global_ctrl_j()
+  vim.keymap.set('i', '<C-j>', 'X')
+  local got
+  input.input({ prompt = 'Name' }, function(value)
+    got = value
+  end)
+  local ok, err = pcall(feed, 'ia<C-j>b<CR>')
+  vim.keymap.del('i', '<C-j>')
+  assert(ok, err)
+  assert(got == 'aXb', 'a <C-j> mapping owned by the user must keep working')
+end
+
 local function input_cancels_when_window_is_left()
   local home = vim.api.nvim_get_current_win()
   local calls, got = 0, 'unset'
@@ -192,6 +213,8 @@ describe('input and notifications', function()
   end)
 
   it('confirms an empty input exactly once', input_reports_empty_confirm)
+  it('keeps the input on one line when pressing <C-j>', input_ignores_ctrl_j)
+  it('keeps a global <C-j> mapping working in the input', input_keeps_global_ctrl_j)
   it('disables autocomplete only in the input buffer', input_disables_autocomplete)
   it('cancels input and cleans up when leaving the window', input_cancels_when_window_is_left)
   it(

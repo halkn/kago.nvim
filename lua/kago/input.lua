@@ -79,6 +79,11 @@ function M.input(opts, on_confirm)
   vim.keymap.set('i', '<C-e>', '<End>', map_opts)
   vim.keymap.set('i', '<C-h>', '<BS>', map_opts)
 
+  -- Only the first line is confirmed, so an unmapped <C-j> must not start another one.
+  if vim.fn.maparg('<C-j>', 'i') == '' then
+    vim.keymap.set('i', '<C-j>', '<Nop>', map_opts)
+  end
+
   vim.cmd('startinsert!')
 end
 
