@@ -79,6 +79,22 @@ local function truncate(text, width)
   return vim.fn.printf('%.' .. math.max(0, width) .. 'S', text)
 end
 
+-- The start of an error names the command and its end gives the cause.
+---@param text string
+---@param width integer
+---@return string
+local function elide_middle(text, width)
+  if vim.api.nvim_strwidth(text) <= width then
+    return text
+  end
+  local tail_width = math.floor(width / 2)
+  local tail = text
+  while vim.api.nvim_strwidth(tail) > tail_width do
+    tail = vim.fn.strcharpart(tail, 1)
+  end
+  return truncate(text, width - tail_width - 1) .. '…' .. tail
+end
+
 ---@param lines string[]
 ---@param width integer
 ---@return string[]
@@ -96,7 +112,7 @@ local function wrap(lines, width)
   return wrapped
 end
 
--- An empty list has room for the whole status. Next to items it goes in the border,
+-- An empty list has room for the whole status. Next to items it goes below the prompt,
 -- because a line in the list would shift the rows that cursor_idx counts.
 ---@param state kago.picker.State
 function M.render_status(state)
@@ -128,21 +144,21 @@ function M.render_status(state)
     })
   end
 
-  local title = {}
-  local room = vim.api.nvim_win_get_width(win)
   local count = not idle and count_text(state, query) or nil
-  if count then
-    title[1] = { ' ' .. count .. ' ' }
-    room = room - #title[1][1]
-  end
-  if lines and not empty then
-    -- Neovim cuts a long title from the left, which would drop the count.
-    title[#title + 1] = { ' ' .. truncate(assert(lines[1]), room - 2) .. ' ', hl_group }
-  end
   vim.api.nvim_win_set_config(win, {
-    title = #title > 0 and title or '',
+    title = count and (' ' .. count .. ' ') or '',
     title_pos = 'right',
   })
+  local prompt_win = state.prompt_win
+  if prompt_win and vim.api.nvim_win_is_valid(prompt_win) then
+    ---@type string|[string, string?][]
+    local footer = ''
+    if lines and not empty then
+      local width = vim.api.nvim_win_get_width(prompt_win) - 2
+      footer = { { ' ' .. elide_middle(assert(lines[1]), width) .. ' ', hl_group } }
+    end
+    vim.api.nvim_win_set_config(prompt_win, { footer = footer, footer_pos = 'left' })
+  end
 end
 
 ---@param state kago.picker.State

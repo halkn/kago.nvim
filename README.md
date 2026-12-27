@@ -92,7 +92,7 @@ current picker.
 one, but `.git` is always skipped. `grep` ignores case unless the query contains an uppercase letter.
 
 The list border shows the number of matches and the total, or only the number of results for `grep`.
-`Loading...`, `No matches` and errors from `rg` or `git` appear in the list, or in its border when
+`Loading...`, `No matches` and errors from `rg` or `git` appear in the list, or below the prompt when
 there are items to show. Override the `KagoPickerStatus` and `KagoPickerError` highlight groups to
 change their colors.
 

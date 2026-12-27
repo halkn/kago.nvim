@@ -1,12 +1,18 @@
 local M = {}
 
 -- vim.system raises when the executable is missing. Report that like any other
--- failure, so callers have a single path for errors.
+-- failure, so callers have a single path for errors. A killed command exits with
+-- code 0 and a signal, which becomes the code that a shell would give.
 ---@param cmd string[]
 ---@param on_exit fun(result: vim.SystemCompleted)
 ---@return vim.SystemObj?
 function M.run(cmd, on_exit)
-  local ok, job = pcall(vim.system, cmd, { text = true }, on_exit)
+  local ok, job = pcall(vim.system, cmd, { text = true }, function(result)
+    if result.code == 0 and result.signal ~= 0 then
+      result.code = 128 + result.signal
+    end
+    on_exit(result)
+  end)
   if ok then
     return job
   end

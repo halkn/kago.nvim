@@ -111,7 +111,9 @@ describe('picker source lifecycle', function()
 
   ---@return string
   local function screen()
-    vim.cmd.redraw()
+    -- A new float is drawn at the origin until the first redraw has settled its position.
+    vim.cmd.redraw({ bang = true })
+    vim.cmd.redraw({ bang = true })
     local rows = {}
     for row = 1, vim.o.lines do
       local cells = {}
@@ -210,6 +212,44 @@ describe('picker source lifecycle', function()
     picker.open('files')
     finish(pending[1], 2, '', 'rg: ' .. ('長い'):rep(60) .. 'the-cause')
     shows('the-cause')
+  end)
+
+  it('shows why a search partly failed on a narrow screen', function()
+    vim.o.columns = 80
+    picker.open('files')
+    local dir = ('nested/'):rep(20)
+    finish(pending[1], 2, 'a.txt\n', 'rg: ./' .. dir .. ': Permission denied (os error 13)')
+    shows('a.txt')
+    shows(' 1/1 ')
+    shows('Error: rg: ./nested/')
+    shows('Permission denied')
+    query('zzz')
+    shows('Permission denied')
+  end)
+
+  for _, name in ipairs({ 'files', 'git' }) do
+    it('reports a killed ' .. name .. ' command as an error', function()
+      picker.open(name)
+      assert(pending[1]).callback({ code = 0, signal = 9, stdout = '', stderr = '' })
+      vim.wait(20)
+      shows('Error')
+      hides('No matches')
+    end)
+  end
+
+  it('clears the preview when the list becomes empty', function()
+    local path = vim.fn.tempname()
+    vim.fn.writefile({ 'previewed-content' }, path)
+    picker.open('files')
+    finish(pending[1], 0, path .. '\n')
+    shows('previewed-content')
+    query('zzz')
+    hides('previewed-content')
+    query('')
+    shows('previewed-content')
+    picker._switch_source('files')
+    hides('previewed-content')
+    vim.fn.delete(path)
   end)
 
   it('shows a grep error until the query is corrected', function()

@@ -182,7 +182,7 @@ local function load_items(source)
     return
   end
   picker_state.begin_load(state)
-  ui.render_list(state)
+  refresh()
   run_load(load, load_opts(), function(items)
     state.all_items = items
     local query = ui.get_query(state)
