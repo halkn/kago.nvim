@@ -1,5 +1,6 @@
 local file_open = require('kago.picker._internal.open')
 local icons = require('kago.picker.icons')
+local rg = require('kago.picker._internal.rg')
 
 ---@class kago.picker.FilesSource: kago.picker.Source
 local source = {
@@ -23,9 +24,7 @@ end
 
 function source.load(config, opts, callback)
   local cmd = { 'rg', '--files', '--hidden' }
-  for _, glob in ipairs(config.exclude_globs) do
-    vim.list_extend(cmd, { '--glob', glob })
-  end
+  rg.add_globs(cmd, config.exclude_globs)
   if opts.no_ignore then
     table.insert(cmd, '--no-ignore')
   end

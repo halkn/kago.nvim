@@ -19,7 +19,6 @@ M.config = {
   height_ratio = 0.8,
   width_ratio = 0.9,
   exclude_globs = {
-    '!**/.git/*',
     '!*.png',
     '!*.jpg',
     '!*.jpeg',
@@ -181,6 +180,7 @@ end
 ---@return kago.picker.SourceContext
 local function build_source_context()
   return {
+    config = M.config,
     list_buf = assert(state.list_buf),
     show = function(items, cursor_idx)
       state.all_items = items

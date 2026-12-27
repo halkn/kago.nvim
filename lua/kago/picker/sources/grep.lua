@@ -1,4 +1,5 @@
 local file_open = require('kago.picker._internal.open')
+local rg = require('kago.picker._internal.rg')
 ---@class kago.picker.GrepSource: kago.picker.Source
 local source = {
   name = 'grep',
@@ -21,8 +22,12 @@ function source.on_query_change(query, ctx)
     return
   end
 
+  local cmd = { 'rg', '--vimgrep', '--smart-case', '--hidden' }
+  rg.add_globs(cmd, ctx.config.exclude_globs)
+  vim.list_extend(cmd, { '--', query })
+
   local job
-  job = vim.system({ 'rg', '--vimgrep', '--', query }, { text = true }, function(result)
+  job = vim.system(cmd, { text = true }, function(result)
     local items = {}
     if result.stdout then
       for line in result.stdout:gmatch('[^\n]+') do
@@ -31,6 +36,12 @@ function source.on_query_change(query, ctx)
     end
     vim.schedule(function()
       if ctx.is_current_job(job) then
+        -- An incomplete regex also fails with code 2 while typing, so only report
+        -- the globs, which come from the configuration.
+        local stderr = result.stderr or ''
+        if result.code == 2 and stderr:find('^rg: error parsing glob') then
+          vim.notify('grep: ' .. vim.trim(stderr), vim.log.levels.ERROR)
+        end
         ctx.show(items)
       end
     end)

@@ -79,14 +79,19 @@ picker.setup({
   debounce_ms = 150,
   height_ratio = 0.8,
   width_ratio = 0.9,
-  exclude_globs = { '!**/.git/*' },
+  exclude_globs = { '!*.png', '!*.pdf' },
 })
 vim.keymap.set('n', '<Leader>f', picker.files)
 ```
 
 Open other built-in sources with `picker.buffers()`, `picker.grep()`, `picker.buf_lines()` or
 `picker.git()`. `picker.open('files')` accepts a source name, and `picker.close()` closes the
-current picker. To use Picker for `vim.ui.select`, assign its standalone adapter explicitly:
+current picker.
+
+`files` and `grep` include hidden files and skip `exclude_globs`. A custom list replaces the default
+one, but `.git` is always skipped. `grep` ignores case unless the query contains an uppercase letter.
+
+To use Picker for `vim.ui.select`, assign its standalone adapter explicitly:
 
 ```lua
 vim.ui.select = picker.ui_select

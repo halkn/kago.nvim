@@ -195,6 +195,49 @@ local function git_source_is_async()
   assert(ok, err)
 end
 
+---@return integer
+local function picker_list_buf()
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[buf].filetype == 'picker_list' then
+      return buf
+    end
+  end
+  error('missing picker list')
+end
+
+---@param files table<string, string[]>
+---@param query string
+---@return string[]
+local function grep_results(files, query)
+  local dir = tempname()
+  for name, lines in pairs(files) do
+    local path = dir .. '/' .. name
+    vim.fn.mkdir(vim.fs.dirname(path), 'p')
+    vim.fn.writefile(lines, path)
+  end
+  local cwd = assert(vim.uv.cwd())
+  vim.fn.chdir(dir)
+  local ok, result = pcall(function()
+    picker.open('grep')
+    local prompt = vim.api.nvim_get_current_buf()
+    local list = picker_list_buf()
+    vim.wait(20)
+    vim.api.nvim_buf_set_lines(prompt, 0, -1, false, { '> ' .. query })
+    vim.api.nvim_exec_autocmds('TextChangedI', { buf = prompt })
+    local lines = {}
+    vim.wait(2000, function()
+      lines = vim.api.nvim_buf_get_lines(list, 0, -1, false)
+      return lines[1] ~= ''
+    end)
+    table.sort(lines)
+    return lines
+  end)
+  picker.close()
+  vim.fn.chdir(cwd)
+  assert(ok, result)
+  return result
+end
+
 describe('picker', function()
   after_each(function()
     vim.cmd('set autocomplete&')
@@ -355,4 +398,136 @@ describe('picker', function()
   end)
   it('previews requested lines beyond the read limit', preview_beyond_read_limit)
   it('loads Git asynchronously and cancels stale results', git_source_is_async)
+
+  it('grep ignores case for a lowercase query', function()
+    eq(
+      { 'a.txt:1:1:Needle', 'a.txt:2:1:needle' },
+      grep_results({ ['a.txt'] = { 'Needle', 'needle' } }, 'needle')
+    )
+  end)
+
+  it('grep respects case for a query with an uppercase letter', function()
+    eq({ 'a.txt:1:1:Needle' }, grep_results({ ['a.txt'] = { 'Needle', 'needle' } }, 'Needle'))
+  end)
+
+  it('grep searches hidden files but not .git or default exclusions', function()
+    eq(
+      { '.github/ci.yml:1:1:needle', 'a.txt:1:1:needle' },
+      grep_results({
+        ['.git/entry'] = { 'needle' },
+        ['.github/ci.yml'] = { 'needle' },
+        ['a.txt'] = { 'needle' },
+        ['image.svg'] = { 'needle' },
+      }, 'needle')
+    )
+  end)
+
+  it('grep follows exclude_globs from setup', function()
+    local config = picker.config
+    local custom = vim.deepcopy(config)
+    custom.exclude_globs = { '!*.log' }
+    picker.setup(custom)
+    local ok, result = pcall(grep_results, {
+      ['a.log'] = { 'needle' },
+      ['image.svg'] = { 'needle' },
+    }, 'needle')
+    picker.config = config
+    assert(ok, result)
+    eq({ 'image.svg:1:1:needle' }, result)
+  end)
+
+  -- `.git` is a file rather than a directory in worktrees and submodules.
+  for _, git_entry in ipairs({ '.git/config', 'sub/.git' }) do
+    it('sources skip ' .. git_entry .. ' with custom exclude_globs', function()
+      local config = picker.config
+      local custom = vim.deepcopy(config)
+      custom.exclude_globs = { '!*.log' }
+      local dir = tempname()
+      for _, name in ipairs({ git_entry, 'a.txt' }) do
+        local path = dir .. '/' .. name
+        vim.fn.mkdir(vim.fs.dirname(path), 'p')
+        vim.fn.writefile({ 'needle' }, path)
+      end
+      picker.setup(custom)
+      local cwd = assert(vim.uv.cwd())
+      vim.fn.chdir(dir)
+      local ok, err = pcall(function()
+        ---@type string[]?
+        local files
+        require('kago.picker.sources.files').load(custom, { no_ignore = true }, function(items)
+          files = vim.tbl_map(function(item)
+            return item.text
+          end, items)
+        end)
+        vim.wait(2000, function()
+          return files ~= nil
+        end)
+        eq({ 'a.txt' }, files)
+
+        picker.open('tree')
+        vim.wait(200)
+        local prompt = assert(vim.iter(vim.api.nvim_list_bufs()):find(function(buf)
+          return vim.bo[buf].filetype == 'picker_prompt'
+        end))
+        vim.api.nvim_buf_set_lines(prompt, 0, -1, false, { '> t' })
+        vim.api.nvim_exec_autocmds('TextChangedI', { buf = prompt })
+        vim.wait(200)
+        local tree = vim.api.nvim_buf_get_lines(picker_list_buf(), 0, -1, false)
+        eq(1, #tree)
+        assert(assert(tree[1]):find('a.txt', 1, true), 'tree must list a.txt')
+        picker.close()
+
+        eq(
+          { 'a.txt:1:1:needle' },
+          grep_results({ [git_entry] = { 'needle' }, ['a.txt'] = { 'needle' } }, 'needle')
+        )
+      end)
+      vim.fn.chdir(cwd)
+      picker.config = config
+      assert(ok, err)
+    end)
+  end
+
+  for query, case in pairs({
+    needle = { globs = { '![' }, reported = true },
+    ['needle('] = { globs = {}, reported = false },
+  }) do
+    local verb = case.reported and 'reports a malformed glob'
+      or 'stays quiet on an incomplete regex'
+    it('grep ' .. verb, function()
+      local original_notify = vim.notify
+      ---@type string[]
+      local messages = {}
+      vim.notify = function(msg)
+        messages[#messages + 1] = msg
+      end
+      ---@type kago.picker.Item[]?
+      local shown
+      local ok, err = pcall(function()
+        ---@type any
+        local ctx = {
+          config = { exclude_globs = case.globs },
+          cancel_job = function() end,
+          set_job = function() end,
+          is_current_job = function()
+            return true
+          end,
+          show = function(items)
+            shown = items
+          end,
+        }
+        require('kago.picker.sources.grep').on_query_change(query, ctx)
+        vim.wait(2000, function()
+          return shown ~= nil
+        end)
+      end)
+      vim.notify = original_notify
+      assert(ok, err)
+      eq({}, shown)
+      eq(case.reported and 1 or 0, #messages)
+      if case.reported then
+        assert(assert(messages[1]):find('error parsing glob', 1, true), 'rg error must be shown')
+      end
+    end)
+  end
 end)
