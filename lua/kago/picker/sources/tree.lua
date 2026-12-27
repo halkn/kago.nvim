@@ -1,6 +1,7 @@
 local file_open = require('kago.picker._internal.open')
 local icons = require('kago.picker.icons')
 local picker_win = require('kago.picker.window')
+local rg = require('kago.picker._internal.rg')
 
 ---@class kago.picker.TreeSource: kago.picker.Source
 local source = {
@@ -175,9 +176,7 @@ end
 function source.load(config)
   local session = current_session
   local cmd = { 'rg', '--files', '--hidden' }
-  for _, glob in ipairs(config.exclude_globs) do
-    vim.list_extend(cmd, { '--glob', glob })
-  end
+  rg.add_globs(cmd, config.exclude_globs)
   return vim.system(cmd, { text = true }, function(result)
     local items = {}
     if result.code == 0 and result.stdout then

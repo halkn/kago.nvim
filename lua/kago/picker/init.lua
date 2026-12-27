@@ -19,7 +19,6 @@ M.config = {
   height_ratio = 0.8,
   width_ratio = 0.9,
   exclude_globs = {
-    '!**/.git/*',
     '!*.png',
     '!*.jpg',
     '!*.jpeg',
