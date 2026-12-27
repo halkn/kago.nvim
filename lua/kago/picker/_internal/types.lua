@@ -34,14 +34,17 @@
 ---@field on_select fun(item: kago.picker.Item)?
 ---@field on_cancel fun()?
 
+-- Items may accompany an error when the command failed only partly.
+---@alias kago.picker.Deliver fun(items: kago.picker.Item[], err: string?)
+
 ---@class kago.picker.Source
 ---@field name string
----@field load fun(config: kago.picker.Config, opts: kago.picker.SourceOptions, callback: fun(items: kago.picker.Item[])): kago.picker.Job?
+---@field load? fun(config: kago.picker.Config, opts: kago.picker.SourceOptions, callback: kago.picker.Deliver): kago.picker.Job?
+---@field search? fun(config: kago.picker.Config, query: string, callback: kago.picker.Deliver): kago.picker.Job? Replaces load when the items come from running the query
 ---@field use_preview boolean?
 ---@field footer string?
 ---@field title? fun(opts: kago.picker.SourceOptions): string
 ---@field keymaps table<string, fun(ctx: kago.picker.SourceContext)>?
----@field debounce_query boolean?
 ---@field on_open fun(ctx: kago.picker.SourceContext)?
 ---@field on_close fun()?
 ---@field on_query_change fun(query: string, ctx: kago.picker.SourceContext)?
@@ -52,12 +55,8 @@
 ---@field match_highlight_offset? fun(): integer
 
 ---@class kago.picker.SourceContext
----@field config kago.picker.Config
 ---@field list_buf integer
----@field show fun(items: kago.picker.Item[], cursor_idx: integer?)
----@field set_job fun(job: kago.picker.Job?)
----@field cancel_job fun()
----@field is_current_job fun(job: kago.picker.Job?): boolean
+---@field show fun(items: kago.picker.Item[], match_count: integer, cursor_idx: integer?)
 ---@field set_cursor_idx fun(idx: integer)
 ---@field get_current_item fun(): kago.picker.Item?
 ---@field update_preview fun()

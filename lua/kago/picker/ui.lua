@@ -1,6 +1,7 @@
 local M = {}
 
 local match_ns = vim.api.nvim_create_namespace('kago_picker_match')
+local status_ns = vim.api.nvim_create_namespace('kago_picker_status')
 
 -- matchfuzzypos copies whatever it is given across the vimscript boundary, so it
 -- only ever sees the match text and an index back into the caller's items.
@@ -39,6 +40,112 @@ function M.get_query(state)
 end
 
 ---@param state kago.picker.State
+---@param query string
+---@return string?
+local function count_text(state, query)
+  local source = state.source_def
+  if source and source.search then
+    return not (state.loading and #state.filtered == 0) and tostring(#state.filtered) or nil
+  end
+  if state.loading then
+    return nil
+  end
+  local total = #state.all_items
+  local matched = query == '' and total or state.match_count or #state.filtered
+  return matched .. '/' .. total
+end
+
+---@param state kago.picker.State
+---@return string[]? lines
+---@return string? hl_group
+local function status_lines(state)
+  if state.load_error then
+    local lines = vim.split(state.load_error, '\n', { plain = true })
+    lines[1] = 'Error: ' .. lines[1]
+    return lines, 'KagoPickerError'
+  end
+  if state.loading then
+    return { 'Loading...' }, 'KagoPickerStatus'
+  end
+  if #state.filtered == 0 then
+    return { 'No matches' }, 'KagoPickerStatus'
+  end
+end
+
+---@param text string
+---@param width integer
+---@return string
+local function truncate(text, width)
+  return vim.fn.printf('%.' .. math.max(0, width) .. 'S', text)
+end
+
+---@param lines string[]
+---@param width integer
+---@return string[]
+local function wrap(lines, width)
+  local wrapped = {}
+  for _, line in ipairs(lines) do
+    local head = truncate(line, width)
+    while head ~= '' and #head < #line do
+      wrapped[#wrapped + 1] = head
+      line = line:sub(#head + 1)
+      head = truncate(line, width)
+    end
+    wrapped[#wrapped + 1] = line
+  end
+  return wrapped
+end
+
+-- An empty list has room for the whole status. Next to items it goes in the border,
+-- because a line in the list would shift the rows that cursor_idx counts.
+---@param state kago.picker.State
+function M.render_status(state)
+  local buf, win = state.list_buf, state.list_win
+  if not buf or not win or not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  local source, query = state.source_def, M.get_query(state)
+  -- A search source has nothing to report until there is a query to run.
+  local idle = source and source.search and query == ''
+  local lines, hl_group
+  if not idle then
+    lines, hl_group = status_lines(state)
+  end
+  local empty = #state.filtered == 0
+  vim.api.nvim_buf_clear_namespace(buf, status_ns, 0, -1)
+  vim.wo[win].cursorline = not empty
+  if lines and empty then
+    local height = vim.api.nvim_win_get_height(win)
+    local rows = wrap(vim.list_slice(lines, 1, height), vim.api.nvim_win_get_width(win))
+    local virt_lines = {}
+    for i = 2, #rows do
+      virt_lines[#virt_lines + 1] = { { rows[i], hl_group } }
+    end
+    vim.api.nvim_buf_set_extmark(buf, status_ns, 0, 0, {
+      virt_text = { { rows[1], hl_group } },
+      virt_text_pos = 'overlay',
+      virt_lines = virt_lines,
+    })
+  end
+
+  local title = {}
+  local room = vim.api.nvim_win_get_width(win)
+  local count = not idle and count_text(state, query) or nil
+  if count then
+    title[1] = { ' ' .. count .. ' ' }
+    room = room - #title[1][1]
+  end
+  if lines and not empty then
+    -- Neovim cuts a long title from the left, which would drop the count.
+    title[#title + 1] = { ' ' .. truncate(assert(lines[1]), room - 2) .. ' ', hl_group }
+  end
+  vim.api.nvim_win_set_config(win, {
+    title = #title > 0 and title or '',
+    title_pos = 'right',
+  })
+end
+
+---@param state kago.picker.State
 function M.render_list(state)
   if not state.list_buf or not vim.api.nvim_buf_is_valid(state.list_buf) then
     return
@@ -51,6 +158,7 @@ function M.render_list(state)
   vim.api.nvim_buf_set_lines(state.list_buf, 0, -1, false, lines)
   vim.bo[state.list_buf].modifiable = false
   M.apply_match_highlights(state)
+  M.render_status(state)
 end
 
 ---@param positions integer[]

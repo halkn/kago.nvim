@@ -23,6 +23,9 @@ local M = {}
 ---@field on_esc fun()?
 ---@field on_cursor_moved fun(idx: integer)?
 ---@field generation integer
+---@field loading boolean
+---@field load_error string?
+---@field match_count integer? Set when filtered also holds rows that are not matches
 
 ---@return kago.picker.State
 function M.new()
@@ -33,6 +36,7 @@ function M.new()
     use_preview = false,
     source_opts = {},
     generation = 0,
+    loading = false,
   }
 end
 
@@ -41,7 +45,10 @@ function M.discard_items_and_loads(state)
   state.generation = state.generation + 1
   state.all_items = {}
   state.filtered = {}
+  state.match_count = nil
   state.cursor_idx = 1
+  state.loading = false
+  state.load_error = nil
 end
 
 ---@param state kago.picker.State
@@ -70,6 +77,15 @@ function M.cancel_job(state)
     end)
     state.async_job = nil
   end
+end
+
+-- Keeps the current items on screen until the new ones arrive.
+---@param state kago.picker.State
+function M.begin_load(state)
+  M.cancel_job(state)
+  state.generation = state.generation + 1
+  state.loading = true
+  state.load_error = nil
 end
 
 ---@param state kago.picker.State

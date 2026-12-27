@@ -488,46 +488,23 @@ describe('picker', function()
     end)
   end
 
-  for query, case in pairs({
-    needle = { globs = { '![' }, reported = true },
-    ['needle('] = { globs = {}, reported = false },
+  for name, case in pairs({
+    ['a malformed glob'] = { query = 'needle', globs = { '![' }, expected = 'error parsing glob' },
+    ['an invalid regex'] = { query = 'needle(', globs = {}, expected = 'unclosed group' },
   }) do
-    local verb = case.reported and 'reports a malformed glob'
-      or 'stays quiet on an incomplete regex'
-    it('grep ' .. verb, function()
-      local original_notify = vim.notify
-      ---@type string[]
-      local messages = {}
-      vim.notify = function(msg)
-        messages[#messages + 1] = msg
-      end
-      ---@type kago.picker.Item[]?
-      local shown
-      local ok, err = pcall(function()
-        ---@type any
-        local ctx = {
-          config = { exclude_globs = case.globs },
-          cancel_job = function() end,
-          set_job = function() end,
-          is_current_job = function()
-            return true
-          end,
-          show = function(items)
-            shown = items
-          end,
-        }
-        require('kago.picker.sources.grep').on_query_change(query, ctx)
-        vim.wait(2000, function()
-          return shown ~= nil
-        end)
+    it('grep returns ' .. name .. ' as an error', function()
+      ---@type kago.picker.Item[]?, string?
+      local items, message
+      local config = vim.deepcopy(picker.config)
+      config.exclude_globs = case.globs
+      require('kago.picker.sources.grep').search(config, case.query, function(found, err)
+        items, message = found, err
       end)
-      vim.notify = original_notify
-      assert(ok, err)
-      eq({}, shown)
-      eq(case.reported and 1 or 0, #messages)
-      if case.reported then
-        assert(assert(messages[1]):find('error parsing glob', 1, true), 'rg error must be shown')
-      end
+      vim.wait(2000, function()
+        return items ~= nil
+      end)
+      eq({}, items)
+      assert(assert(message):find(case.expected, 1, true), message)
     end)
   end
 end)

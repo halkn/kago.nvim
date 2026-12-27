@@ -28,17 +28,12 @@ function source.load(config, opts, callback)
   if opts.no_ignore then
     table.insert(cmd, '--no-ignore')
   end
-  return vim.system(cmd, { text = true }, function(result)
-    local stdout = result.code == 0 and result.stdout or ''
-    vim.schedule(function()
-      local items = {}
-      for line in stdout:gmatch('[^\n]+') do
-        local icon = icons.get_icon(line)
-        local display = icon and (icon .. ' ' .. line) or line
-        table.insert(items, { text = line, display = display })
-      end
-      callback(items)
-    end)
+  return rg.run(cmd, function(items, err)
+    for _, item in ipairs(items) do
+      local icon = icons.get_icon(item.text)
+      item.display = icon and (icon .. ' ' .. item.text) or item.text
+    end
+    callback(items, err)
   end)
 end
 

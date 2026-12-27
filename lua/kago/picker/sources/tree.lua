@@ -127,7 +127,8 @@ end
 
 ---@param files kago.picker.Item[]
 ---@param query string
----@return kago.picker.Item[]
+---@return kago.picker.Item[] items
+---@return integer match_count
 local function build_filtered(files, query)
   local result = vim.fn.matchfuzzypos(files, query, { key = 'text' })
   local matched, positions = result[1] or {}, result[2] or {}
@@ -170,35 +171,34 @@ local function build_filtered(files, query)
     end
   end
   walk(root, 0)
-  return items
+  return items, #matched
 end
 
-function source.load(config)
+function source.load(config, _, callback)
   local session = current_session
   local cmd = { 'rg', '--files', '--hidden' }
   rg.add_globs(cmd, config.exclude_globs)
-  return vim.system(cmd, { text = true }, function(result)
-    local items = {}
-    if result.code == 0 and result.stdout then
-      for line in result.stdout:gmatch('[^\n]+') do
-        table.insert(items, { text = line })
-      end
-    end
-    vim.schedule(function()
-      session.all_files = items
-    end)
+  return rg.run(cmd, function(items, err)
+    session.all_files = items
+    callback(items, err)
   end)
+end
+
+---@param ctx kago.picker.SourceContext
+---@param cursor_idx integer?
+local function show_tree(ctx, cursor_idx)
+  ctx.show(flatten(), #(current_session.all_files or {}), cursor_idx)
 end
 
 function source.on_open(ctx)
   current_session = new_session()
-  ctx.show(flatten())
+  show_tree(ctx)
 
   ---@param dir kago.picker.TreeNode
   ---@param open boolean?
   local function set_open(dir, open)
     current_session.open_dirs[dir.path] = open
-    ctx.show(flatten())
+    show_tree(ctx)
   end
 
   local function expand()
@@ -288,9 +288,9 @@ end
 
 function source.on_query_change(query, ctx)
   if query == '' then
-    ctx.show(flatten(), 1)
+    show_tree(ctx, 1)
   elseif current_session.all_files then
-    local items = build_filtered(current_session.all_files, query)
+    local items, match_count = build_filtered(current_session.all_files, query)
     local first_file = 1
     for i, item in ipairs(items) do
       if not dir_of(item) then
@@ -298,7 +298,7 @@ function source.on_query_change(query, ctx)
         break
       end
     end
-    ctx.show(items, first_file)
+    ctx.show(items, match_count, first_file)
   end
 end
 
