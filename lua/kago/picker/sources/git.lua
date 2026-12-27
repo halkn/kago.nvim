@@ -1,3 +1,4 @@
+local command = require('kago.picker._internal.command')
 local file_open = require('kago.picker._internal.open')
 local icons = require('kago.picker.icons')
 
@@ -118,7 +119,7 @@ function Chain:run(root, args, on_done)
   end
   local cmd = { 'git', '-C', root }
   vim.list_extend(cmd, args)
-  self.job = vim.system(cmd, { text = true }, function(result)
+  self.job = command.run(cmd, function(result)
     if not self:active() then
       return
     end
@@ -127,6 +128,15 @@ function Chain:run(root, args, on_done)
   end)
 end
 
+---@param result vim.SystemCompleted
+---@return string?
+local function failure(result)
+  return result.code ~= 0 and command.error_text('git', result) or nil
+end
+
+---@param handle kago.picker.git.Chain
+---@param root string
+---@param callback fun(base: string?, err: string?)
 local function resolve_base(handle, root, callback)
   handle:run(root, { 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD' }, function(result)
     if result.code == 0 then
@@ -136,13 +146,16 @@ local function resolve_base(handle, root, callback)
     local function try(index)
       local ref = refs[index]
       if not ref then
-        return callback(nil)
+        return callback(nil, '比較対象のブランチ (main/master) が見つかりません')
       end
       handle:run(root, { 'rev-parse', '--verify', '--quiet', ref }, function(verified)
         if verified.code == 0 then
           callback(ref)
-        else
+        elseif verified.code == 1 then
           try(index + 1)
+        else
+          -- A missing ref exits with 1; anything else is git itself failing.
+          callback(nil, failure(verified))
         end
       end)
     end
@@ -152,10 +165,10 @@ end
 
 local function load_worktree(root, callback)
   local cmd = { 'git', '-C', root, 'status', '--porcelain=v1', '-z', '--untracked-files=all' }
-  return vim.system(cmd, { text = true }, function(result)
+  return command.run(cmd, function(result)
     local stdout = result.code == 0 and result.stdout or nil
     vim.schedule(function()
-      callback(stdout and parse_status(stdout, root) or {})
+      callback(stdout and parse_status(stdout, root) or {}, failure(result))
     end)
   end)
 end
@@ -164,14 +177,10 @@ end
 -- committed on the branch and what is still uncommitted.
 local function load_branch(root, callback)
   local handle = chain()
-  resolve_base(handle, root, function(base)
+  resolve_base(handle, root, function(base, err)
     if not base then
       vim.schedule(function()
-        vim.notify(
-          '比較対象のブランチ (main/master) が見つかりません',
-          vim.log.levels.WARN
-        )
-        callback({})
+        callback({}, err)
       end)
       return
     end
@@ -187,7 +196,7 @@ local function load_branch(root, callback)
           table.sort(items, function(a, b)
             return a.text < b.text
           end)
-          callback(items)
+          callback(items, failure(diff) or failure(untracked))
         end)
       end)
     end)
@@ -199,8 +208,7 @@ function source.load(_, opts, callback)
   local root = vim.fs.root(vim.uv.cwd() or vim.fn.getcwd(), '.git')
   if not root then
     vim.schedule(function()
-      vim.notify('git リポジトリではありません', vim.log.levels.WARN)
-      callback({})
+      callback({}, 'git リポジトリではありません')
     end)
     return nil
   end

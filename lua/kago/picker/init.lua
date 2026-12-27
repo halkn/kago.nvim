@@ -6,6 +6,8 @@ local select = require('kago.picker.select')
 local win = require('kago.picker.window')
 
 vim.api.nvim_set_hl(0, 'PickerMatch', { link = 'Special' })
+vim.api.nvim_set_hl(0, 'KagoPickerStatus', { link = 'Comment', default = true })
+vim.api.nvim_set_hl(0, 'KagoPickerError', { link = 'DiagnosticError', default = true })
 
 ---@class kago.picker.Config
 ---@field debounce_ms integer
@@ -153,16 +155,46 @@ local function show_matches()
   refresh()
 end
 
----@param source kago.picker.Source
-local function load_items(source)
+---@type fun(): kago.picker.SourceContext
+local build_source_context
+
+---@generic T
+---@param start fun(config: kago.picker.Config, arg: T, callback: kago.picker.Deliver): kago.picker.Job?
+---@param arg T
+---@param on_items fun(items: kago.picker.Item[])
+local function run_load(start, arg, on_items)
   local generation = state.generation
-  local job = source.load(M.config, load_opts(), function(items)
+  local job = start(M.config, arg, function(items, err)
     if state.generation == generation then
-      state.all_items = items
-      show_matches()
+      state.loading = false
+      state.load_error = err
+      on_items(items)
     end
   end)
   picker_state.set_job(state, job)
+end
+
+---@param source kago.picker.Source
+local function load_items(source)
+  local load = source.load
+  if not load then
+    refresh()
+    return
+  end
+  picker_state.begin_load(state)
+  refresh()
+  run_load(load, load_opts(), function(items)
+    state.all_items = items
+    local query = ui.get_query(state)
+    if not source.on_query_change then
+      show_matches()
+    elseif query ~= '' then
+      source.on_query_change(query, build_source_context())
+    else
+      -- The source already shows its own rows; redrawing them would move the cursor.
+      ui.render_status(state)
+    end
+  end)
 end
 
 local function reload()
@@ -171,31 +203,19 @@ local function reload()
     return
   end
   picker_state.discard_items_and_loads(state)
-  picker_state.cancel_job(state)
-  ui.render_list(state)
   apply_window_decorations(source)
   load_items(source)
 end
 
 ---@return kago.picker.SourceContext
-local function build_source_context()
+function build_source_context()
   return {
-    config = M.config,
     list_buf = assert(state.list_buf),
-    show = function(items, cursor_idx)
-      state.all_items = items
+    show = function(items, match_count, cursor_idx)
       state.filtered = items
+      state.match_count = match_count
       state.cursor_idx = cursor_idx or state.cursor_idx
       refresh()
-    end,
-    set_job = function(job)
-      picker_state.set_job(state, job)
-    end,
-    cancel_job = function()
-      picker_state.cancel_job(state)
-    end,
-    is_current_job = function(job)
-      return state.async_job == job
     end,
     set_cursor_idx = function(idx)
       state.cursor_idx = idx
@@ -262,21 +282,36 @@ local function debounce(callback)
   )
 end
 
-local function on_query_change()
-  local source = state.source_def
-  local search = source and source.on_query_change
-  if not source or not search then
-    show_matches()
+---@param search fun(config: kago.picker.Config, query: string, callback: kago.picker.Deliver): kago.picker.Job?
+---@param query string
+local function run_search(search, query)
+  picker_state.cancel_timer(state)
+  if query == '' then
+    picker_state.cancel_job(state)
+    picker_state.discard_items_and_loads(state)
+    refresh()
     return
   end
+  -- Supersede the previous search now, or it could still deliver during the debounce.
+  picker_state.begin_load(state)
+  ui.render_status(state)
+  debounce(function()
+    run_load(search, query, function(items)
+      state.filtered = items
+      refresh()
+    end)
+  end)
+end
+
+local function on_query_change()
+  local source = state.source_def
   local query = ui.get_query(state)
-  local function run()
-    search(query, build_source_context())
-  end
-  if source.debounce_query then
-    debounce(run)
+  if source and source.search then
+    run_search(source.search, query)
+  elseif source and source.on_query_change then
+    source.on_query_change(query, build_source_context())
   else
-    run()
+    show_matches()
   end
 end
 

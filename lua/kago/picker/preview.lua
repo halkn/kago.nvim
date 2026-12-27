@@ -114,6 +114,7 @@ function M.update_current(state)
   local item = state.filtered[state.cursor_idx]
   local source = state.source_def
   if not item or not source then
+    M.clear(state)
     return
   end
   if source.update_preview then
