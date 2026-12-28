@@ -5,27 +5,18 @@ on. [Repository guidance](AGENTS.md) contains the design and verification rules 
 
 ## Local checks
 
-Put Neovim, StyLua, EmmyLua Check, ripgrep and fd on `PATH`. `make test` downloads the pinned
-mini.test dependency into `.deps/mini.test` on its first run.
-
-```sh
-make check                            # formatting, static analysis and all tests
-make test TEST=tests/editing_spec.lua # one spec
-make fmt                              # apply Lua formatting
-```
-
-The Makefile also provides `fmt-check`, `lint` and `test` targets.
-
-CI takes the StyLua and EmmyLua Check versions from `mise.toml`. To use the same ones locally with
-[mise](https://mise.jdx.dev), which is optional, review `mise.toml` and run:
+Put Neovim, ripgrep and fd on `PATH`. [mise](https://mise.jdx.dev) installs the other tools and
+mini.test at the versions in `mise.toml`, and runs the checks. Review `mise.toml` before trusting it.
 
 ```sh
 mise trust
 mise install
+mise run check                        # formatting, static analysis and all tests
+mise run test tests/editing_spec.lua  # one spec
+mise run fmt                          # apply Lua formatting
 ```
 
-The Makefile runs whatever is on `PATH`, so activate mise in your shell or run
-`mise exec -- make check`.
+`fmt-check`, `lint` and `test` are separate tasks too.
 
 ## Tests
 
@@ -45,14 +36,14 @@ and one `after_each` per block. mini.test would silently keep only the last of a
 For value comparisons, use `local eq = require('mini.test').expect.equality` and
 `eq(expected, actual)`. A custom failure message goes in a table:
 `eq(expected, actual, { fail_reason = 'message' })`. `tests/types/` declares the test APIs for static
-analysis, so `make lint` does not need the downloaded dependency.
+analysis, so the lint task does not read mini.test itself.
 
 `tests/boundaries_spec.lua` covers global integration ownership, and
 `tests/independence_spec.lua` checks that requiring a module does not load unrelated modules.
 
 ## CI and terminal tests
 
-CI runs `make check` with stable Neovim and `make test` with the minimum supported version,
+CI runs `mise run check` with stable Neovim and `mise run test` with the minimum supported version,
 Neovim 0.13.0.
 
 The terminal spec requires a PTY. `tests/pty_probe.lua` detects whether the local environment can
