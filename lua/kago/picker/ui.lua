@@ -216,8 +216,8 @@ end
 ---@param state kago.picker.State
 function M.highlight_drawn_matches(state)
   vim.api.nvim_set_decoration_provider(match_ns, {
-    on_win = function(_, win)
-      return win == state.list_win
+    on_win = function(_, win, buf)
+      return win == state.list_win and buf == state.list_buf
     end,
     on_range = function(_, _, buf, first_row, _, end_row, end_col)
       for row = first_row, end_col > 0 and end_row or end_row - 1 do

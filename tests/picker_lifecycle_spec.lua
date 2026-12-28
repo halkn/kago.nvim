@@ -422,11 +422,12 @@ describe('picker source lifecycle', function()
   end)
 
   -- The matched characters of each visible row, read back from the drawn screen.
+  ---@param win integer?
   ---@return table<string, string> matched
   ---@return string[] rows
-  local function drawn_matches()
+  local function drawn_matches(win)
     draw()
-    local win = vim.fn.bufwinid(buffer_with_filetype('picker_list'))
+    win = win or vim.fn.bufwinid(buffer_with_filetype('picker_list'))
     local border = vim.fn.win_screenpos(win)
     local top, left = border[1] + 1, border[2] + 1
     local right = left + vim.api.nvim_win_get_width(win) - 1
@@ -517,6 +518,17 @@ describe('picker source lifecycle', function()
     eq('entry-0007', drawn_matches()['entry-0007'])
     query('')
     eq('', drawn_matches()['entry-0007'])
+  end)
+
+  it('leaves another buffer shown in the list window alone', function()
+    open_numbered(200)
+    query('entry')
+    local win = vim.fn.bufwinid(buffer_with_filetype('picker_list'))
+    eq('entry', drawn_matches(win)['entry-0002'])
+    local other = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(other, 0, -1, false, { 'unrelated 1', 'unrelated 2' })
+    vim.api.nvim_win_set_buf(win, other)
+    eq('', drawn_matches(win)['unrelated 2'])
   end)
 
   it('highlights file names in the tree while moving through it', function()
