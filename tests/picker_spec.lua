@@ -350,6 +350,18 @@ describe('picker', function()
     assert(accepted.idx == 2, 'on_choice must receive the item index')
   end)
 
+  it('select shows an item containing newlines on one row and returns it unchanged', function()
+    ---@type string?
+    local accepted
+    picker.ui_select({ 'other', 'first\nsecond' }, {}, function(value)
+      accepted = value
+    end)
+    vim.wait(100)
+    eq({ 'other', 'first second' }, vim.api.nvim_buf_get_lines(picker_list_buf(), 0, -1, false))
+    feed('A<C-j><CR>')
+    eq('first\nsecond', accepted)
+  end)
+
   for keys, expected in pairs({ ['<C-j>'] = 'b2', ['<C-j><C-j><C-k>'] = 'b2', ['<C-k>'] = 'b3' }) do
     it('moves between filtered items without editing the query on ' .. keys, function()
       ---@type string?

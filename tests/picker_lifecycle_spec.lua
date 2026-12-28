@@ -520,6 +520,16 @@ describe('picker source lifecycle', function()
     eq('', drawn_matches()['entry-0007'])
   end)
 
+  it('highlights the matched characters after line breaks in the item', function()
+    picker.ui_select({ 1 }, {
+      format_item = function()
+        return 'first\r\nsecond\nthird'
+      end,
+    }, function() end)
+    query('third')
+    eq('third', drawn_matches()['first  second third'])
+  end)
+
   it('leaves another buffer shown in the list window alone', function()
     open_numbered(200)
     query('entry')
