@@ -59,6 +59,7 @@ M.config = {
 }
 
 local state = picker_state.new()
+ui.highlight_drawn_matches(state)
 ---@type table<string, kago.picker.Source>
 local sources = {
   files = require('kago.picker.sources.files'),

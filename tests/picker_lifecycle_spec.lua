@@ -109,11 +109,15 @@ describe('picker source lifecycle', function()
     assert(vim.list_contains(assert(pending[1]).cmd, '--files'))
   end)
 
-  ---@return string
-  local function screen()
+  local function draw()
     -- A new float is drawn at the origin until the first redraw has settled its position.
     vim.cmd.redraw({ bang = true })
     vim.cmd.redraw({ bang = true })
+  end
+
+  ---@return string
+  local function screen()
+    draw()
     local rows = {}
     for row = 1, vim.o.lines do
       local cells = {}
@@ -415,5 +419,120 @@ describe('picker source lifecycle', function()
     hides('fatal')
     finish(pending[2], 0, '')
     shows('No matches')
+  end)
+
+  -- The matched characters of each visible row, read back from the drawn screen.
+  ---@return table<string, string> matched
+  ---@return string[] rows
+  local function drawn_matches()
+    draw()
+    local win = vim.fn.bufwinid(buffer_with_filetype('picker_list'))
+    local border = vim.fn.win_screenpos(win)
+    local top, left = border[1] + 1, border[2] + 1
+    local right = left + vim.api.nvim_win_get_width(win) - 1
+    local matched, rows = {}, {}
+    for row = top, top + vim.api.nvim_win_get_height(win) - 1 do
+      local text, marked = {}, {}
+      local plain = vim.fn.screenattr(row, right)
+      for col = left, right do
+        local char = vim.fn.screenstring(row, col)
+        text[#text + 1] = char
+        if vim.fn.screenattr(row, col) ~= plain then
+          marked[#marked + 1] = char
+        end
+      end
+      local line = vim.trim(table.concat(text))
+      rows[#rows + 1] = line
+      matched[line] = table.concat(marked)
+    end
+    return matched, rows
+  end
+
+  ---@param text string
+  ---@return string[] rows
+  local function expect_every_row_matches(text)
+    local matched, rows = drawn_matches()
+    for _, row in ipairs(rows) do
+      eq(text, matched[row], { fail_reason = 'wrong highlight in "' .. row .. '"' })
+    end
+    return rows
+  end
+
+  ---@param count integer
+  local function open_numbered(count)
+    local items = {}
+    for i = 1, count do
+      items[i] = ('entry-%04d'):format(i)
+    end
+    picker.ui_select(items, {}, function() end)
+  end
+
+  it('sets match highlights only for the rows on screen', function()
+    open_numbered(3000)
+    local set_extmark = vim.api.nvim_buf_set_extmark
+    local count = 0
+    vim.api.nvim_buf_set_extmark = function(...)
+      count = count + 1
+      return set_extmark(...)
+    end
+    local ok, err = pcall(function()
+      query('entry')
+      -- One redraw, unlike draw(), so that each row is drawn once.
+      vim.cmd.redraw({ bang = true })
+    end)
+    vim.api.nvim_buf_set_extmark = set_extmark
+    assert(ok, err)
+    eq(3000, #lines())
+    local height = vim.api.nvim_win_get_height(vim.fn.bufwinid(buffer_with_filetype('picker_list')))
+    assert(count > 0, 'the visible rows need highlights')
+    assert(count <= 2 * height, count .. ' extmarks for ' .. height .. ' rows')
+  end)
+
+  it('highlights the rows reached by scrolling and wrapping around', function()
+    open_numbered(200)
+    query('entry')
+    local prompt = buffer_with_filetype('picker_prompt')
+    local function press(keys)
+      vim.api.nvim_set_current_win(vim.fn.bufwinid(prompt))
+      vim.api.nvim_feedkeys(vim.keycode('A' .. keys), 'x', false)
+    end
+    ---@param selected string
+    local function expect_row(selected)
+      assert(vim.list_contains(expect_every_row_matches('entry'), selected))
+    end
+    expect_row('entry-0001')
+    press('<C-k>')
+    expect_row('entry-0200')
+    press(('<C-k>'):rep(100))
+    expect_row('entry-0100')
+    press(('<C-j>'):rep(101))
+    expect_row('entry-0001')
+  end)
+
+  it('follows the query and drops highlights when it is cleared', function()
+    open_numbered(200)
+    query('0007')
+    eq('0007', drawn_matches()['entry-0007'])
+    query('entry-0007')
+    eq('entry-0007', drawn_matches()['entry-0007'])
+    query('')
+    eq('', drawn_matches()['entry-0007'])
+  end)
+
+  it('highlights file names in the tree while moving through it', function()
+    picker.open('tree')
+    local files = {}
+    for i = 1, 200 do
+      files[i] = ('dir/entry-%04d.txt'):format(i)
+    end
+    finish(pending[1], 0, table.concat(files, '\n') .. '\n')
+    query('entry')
+    local list = buffer_with_filetype('picker_list')
+    vim.api.nvim_feedkeys('G', 'x', false)
+    vim.api.nvim_exec_autocmds('CursorMoved', { buf = list })
+    vim.api.nvim_feedkeys('k', 'x', false)
+    eq(200, vim.api.nvim_win_get_cursor(vim.fn.bufwinid(list))[1])
+    local rows = expect_every_row_matches('entry')
+    assert(rows[#rows]:find('entry-0200.txt', 1, true))
   end)
 end)

@@ -173,7 +173,6 @@ function M.render_list(state)
   vim.bo[state.list_buf].modifiable = true
   vim.api.nvim_buf_set_lines(state.list_buf, 0, -1, false, lines)
   vim.bo[state.list_buf].modifiable = false
-  M.apply_match_highlights(state)
   M.render_status(state)
 end
 
@@ -193,25 +192,39 @@ local function adjacent_runs(positions)
 end
 
 ---@param state kago.picker.State
-function M.apply_match_highlights(state)
-  if not state.list_buf or not vim.api.nvim_buf_is_valid(state.list_buf) then
+---@param buf integer
+---@param row integer
+local function highlight_row(state, buf, row)
+  local item = state.filtered[row + 1]
+  if not item or not item._match_pos then
     return
   end
-  vim.api.nvim_buf_clear_namespace(state.list_buf, match_ns, 0, -1)
   local source = state.source_def
-  for i, item in ipairs(state.filtered) do
-    if item._match_pos then
-      local display = item.display or item.text
-      local offset = source and source.match_highlight_offset and source.match_highlight_offset()
-        or (#display - #item.text)
-      for _, run in ipairs(adjacent_runs(item._match_pos)) do
-        pcall(vim.api.nvim_buf_set_extmark, state.list_buf, match_ns, i - 1, offset + run.first, {
-          end_col = offset + run.last + 1,
-          hl_group = 'PickerMatch',
-        })
-      end
-    end
+  local offset = source and source.match_highlight_offset and source.match_highlight_offset()
+    or (#(item.display or item.text) - #item.text)
+  for _, run in ipairs(adjacent_runs(item._match_pos)) do
+    pcall(vim.api.nvim_buf_set_extmark, buf, match_ns, row, offset + run.first, {
+      end_col = offset + run.last + 1,
+      hl_group = 'PickerMatch',
+      ephemeral = true,
+    })
   end
+end
+
+-- Highlights rows as they are drawn, so the cost follows the window height and not the
+-- number of matches.
+---@param state kago.picker.State
+function M.highlight_drawn_matches(state)
+  vim.api.nvim_set_decoration_provider(match_ns, {
+    on_win = function(_, win)
+      return win == state.list_win
+    end,
+    on_range = function(_, _, buf, first_row, _, end_row, end_col)
+      for row = first_row, end_col > 0 and end_row or end_row - 1 do
+        highlight_row(state, buf, row)
+      end
+    end,
+  })
 end
 
 ---@param state kago.picker.State
