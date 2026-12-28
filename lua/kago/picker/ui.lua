@@ -169,10 +169,11 @@ function M.render_list(state)
   local lines = {}
   for _, item in ipairs(state.filtered) do
     local line = item.display or item.text
-    -- This runs for every item on every keystroke, and find is much cheaper than gsub.
-    if line:find('\n', 1, true) then
+    -- This runs for every item on every keystroke, and plain finds are much cheaper than a
+    -- pattern.
+    if line:find('\n', 1, true) or line:find('\r', 1, true) then
       -- One byte for one byte, because the match highlights are placed by byte offset.
-      line = line:gsub('\n', ' ')
+      line = line:gsub('[\r\n]', ' ')
     end
     table.insert(lines, line)
   end
