@@ -168,7 +168,13 @@ function M.render_list(state)
   end
   local lines = {}
   for _, item in ipairs(state.filtered) do
-    table.insert(lines, item.display or item.text)
+    local line = item.display or item.text
+    -- This runs for every item on every keystroke, and find is much cheaper than gsub.
+    if line:find('\n', 1, true) then
+      -- One byte for one byte, because the match highlights are placed by byte offset.
+      line = line:gsub('\n', ' ')
+    end
+    table.insert(lines, line)
   end
   vim.bo[state.list_buf].modifiable = true
   vim.api.nvim_buf_set_lines(state.list_buf, 0, -1, false, lines)
