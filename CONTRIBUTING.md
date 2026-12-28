@@ -16,6 +16,17 @@ make fmt                              # apply Lua formatting
 
 The Makefile also provides `fmt-check`, `lint` and `test` targets.
 
+CI takes the StyLua and EmmyLua Check versions from `mise.toml`. To use the same ones locally with
+[mise](https://mise.jdx.dev), which is optional, review `mise.toml` and run:
+
+```sh
+mise trust
+mise install
+```
+
+The Makefile runs whatever is on `PATH`, so activate mise in your shell or run
+`mise exec -- make check`.
+
 ## Tests
 
 Tests use [mini.test](https://github.com/nvim-mini/mini.test) with its Busted-style emulation inside

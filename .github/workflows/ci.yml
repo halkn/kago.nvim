@@ -17,13 +17,8 @@ jobs:
         with:
           neovim: true
           version: stable
-      - uses: JohnnyMorganz/stylua-action@v5
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          version: 2.5.2
-          args: false
-      - name: Install static analyzer
-        run: cargo install emmylua_check --version 0.25.1 --locked
+      # Installs the static analysis and formatting tools declared in mise.toml.
+      - uses: jdx/mise-action@v5
       - name: Install runtime dependencies
         run: |
           sudo apt-get update

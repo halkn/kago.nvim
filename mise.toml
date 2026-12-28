@@ -1,0 +1,10 @@
+[tools]
+stylua = "2.7.0"
+# Keep both on the same version so that the editor and `make lint` report the same diagnostics.
+emmylua_ls = { version = "0.25.1", matching = "emmylua_ls", rename_exe = "emmylua_ls" }
+emmylua_check = { version = "0.25.1", matching = "emmylua_check", rename_exe = "emmylua_check" }
+
+# Both are assets of the same release, and neither is in the mise registry.
+[tool_alias]
+emmylua_ls = "github:EmmyLuaLs/emmylua-analyzer-rust"
+emmylua_check = "github:EmmyLuaLs/emmylua-analyzer-rust"
