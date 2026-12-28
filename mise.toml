@@ -1,4 +1,7 @@
 [tools]
+# Runtime dependencies of the explorer and picker under test.
+fd = "10.5.2"
+ripgrep = "16.0.0"
 stylua = "2.7.0"
 # Keep both on the same version so that the editor and the lint task report the same diagnostics.
 emmylua_ls = { version = "0.25.1", matching = "emmylua_ls", rename_exe = "emmylua_ls" }

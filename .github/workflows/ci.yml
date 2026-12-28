@@ -18,11 +18,6 @@ jobs:
           neovim: true
           version: stable
       - uses: jdx/mise-action@v5
-      - name: Install runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes fd-find ripgrep
-          sudo ln --symbolic /usr/bin/fdfind /usr/local/bin/fd
       # A bare runner has none of the user's dotfiles, so this run also checks that
       # the suite stands on its own.
       - run: mise run check
@@ -36,9 +31,4 @@ jobs:
           neovim: true
           version: v0.13.0
       - uses: jdx/mise-action@v5
-      - name: Install runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes fd-find ripgrep
-          sudo ln --symbolic /usr/bin/fdfind /usr/local/bin/fd
       - run: mise run test

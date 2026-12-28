@@ -5,8 +5,8 @@ on. [Repository guidance](AGENTS.md) contains the design and verification rules 
 
 ## Local checks
 
-Put Neovim, ripgrep and fd on `PATH`. [mise](https://mise.jdx.dev) installs the other tools and
-mini.test at the versions in `mise.toml`, and runs the checks. Review `mise.toml` before trusting it.
+Put Neovim on `PATH`. [mise](https://mise.jdx.dev) installs the other tools and mini.test at the
+versions in `mise.toml`, and runs the checks. Review `mise.toml` before trusting it.
 
 ```sh
 mise trust
