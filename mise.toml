@@ -1,0 +1,43 @@
+[tools]
+# Runtime dependencies of the explorer and picker under test.
+fd = "10.5.2"
+ripgrep = "16.0.0"
+stylua = "2.7.0"
+# Keep both on the same version so that the editor and the lint task report the same diagnostics.
+emmylua_ls = { version = "0.25.1", matching = "emmylua_ls", rename_exe = "emmylua_ls" }
+emmylua_check = { version = "0.25.1", matching = "emmylua_check", rename_exe = "emmylua_check" }
+# v0.19.0. The project publishes no release assets, so this is the source archive of the commit.
+"http:mini.test" = { version = "e0ef84ad615f8348f451ee29b1d220cb93f6946c", url = "https://github.com/nvim-mini/mini.test/archive/{{ version }}.tar.gz", strip_components = 1 }
+
+# Both are assets of the same release, and neither is in the mise registry.
+[tool_alias]
+emmylua_ls = "github:EmmyLuaLs/emmylua-analyzer-rust"
+emmylua_check = "github:EmmyLuaLs/emmylua-analyzer-rust"
+
+[tasks.fmt]
+description = "Apply Lua formatting"
+run = "stylua ."
+
+[tasks.fmt-check]
+description = "Check Lua formatting"
+run = "stylua --check ."
+
+[tasks.lint]
+description = "Run static analysis"
+run = '''
+VIMRUNTIME="$(NVIM_LOG_FILE=/dev/null nvim --clean --headless \
+  -c 'lua io.write(vim.env.VIMRUNTIME)' +q 2>/dev/null)" \
+  emmylua_check --warnings-as-errors .
+'''
+
+[tasks.test]
+description = "Run all tests, or the spec given as an argument"
+run = '''
+KAGO_TEST_MINI_TEST="$(mise where http:mini.test)"
+export KAGO_TEST_MINI_TEST
+NVIM_LOG_FILE=/dev/null nvim --headless -n -i NONE \
+  -u tests/minimal_init.lua -l tests/run.lua'''
+
+[tasks.check]
+description = "Check formatting, run static analysis and run all tests"
+depends = ["fmt-check", "lint", "test"]

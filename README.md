@@ -189,7 +189,7 @@ require('kago.replace').setup({ mappings = { replace = 'R' } })
 
 ## Contributing
 
-Run `make check` before submitting changes. See [Contributing](CONTRIBUTING.md) for local setup,
+Run `mise run check` before submitting changes. See [Contributing](CONTRIBUTING.md) for local setup,
 test conventions and CI behavior.
 
 ## License

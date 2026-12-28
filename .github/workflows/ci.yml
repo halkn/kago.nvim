@@ -17,21 +17,10 @@ jobs:
         with:
           neovim: true
           version: stable
-      - uses: JohnnyMorganz/stylua-action@v5
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          version: 2.5.2
-          args: false
-      - name: Install static analyzer
-        run: cargo install emmylua_check --version 0.25.1 --locked
-      - name: Install runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes fd-find ripgrep
-          sudo ln --symbolic /usr/bin/fdfind /usr/local/bin/fd
+      - uses: jdx/mise-action@v5
       # A bare runner has none of the user's dotfiles, so this run also checks that
       # the suite stands on its own.
-      - run: make check
+      - run: mise run check
 
   test-minimum-neovim:
     runs-on: ubuntu-latest
@@ -41,9 +30,5 @@ jobs:
         with:
           neovim: true
           version: v0.13.0
-      - name: Install runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes fd-find ripgrep
-          sudo ln --symbolic /usr/bin/fdfind /usr/local/bin/fd
-      - run: make test
+      - uses: jdx/mise-action@v5
+      - run: mise run test

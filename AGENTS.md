@@ -27,4 +27,4 @@
 
 - behavior change には regression test を追加する。
 - 静的解析の警告は suppression で隠さず、型に関する警告は annotation で解決する。
-- 終了前に `make check` を通す。テスト環境と実行方法は [Contributing](CONTRIBUTING.md) を参照する。
+- 終了前に `mise run check` を通す。テスト環境と実行方法は [Contributing](CONTRIBUTING.md) を参照する。

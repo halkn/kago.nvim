@@ -1,3 +1,6 @@
+local mini_test = vim.env.KAGO_TEST_MINI_TEST
+assert(mini_test, 'KAGO_TEST_MINI_TEST is not set; run the tests through mise')
+
 vim.o.runtimepath = table.concat(
   vim.tbl_map(function(path)
     return vim.fn.escape(path, ',\\')
@@ -5,7 +8,7 @@ vim.o.runtimepath = table.concat(
     vim.fn.getcwd(),
     assert(vim.env.VIMRUNTIME),
     vim.fn.fnamemodify(vim.fn.resolve(vim.v.progpath), ':h:h') .. '/lib/nvim',
-    vim.fn.getcwd() .. '/.deps/mini.test',
+    mini_test,
   }),
   ','
 )
