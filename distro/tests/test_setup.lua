@@ -97,4 +97,29 @@ require('kago.distro').setup()]],
   assert(got.autocomplete and got.mapped and got.autocmds > 0, vim.inspect(got))
 end
 
+T['every LSP server is enabled and the user can override it'] = function()
+  local got = start(
+    {
+      ['init.lua'] = [[
+require('kago.distro').setup()
+_G.disabled = vim.tbl_filter(function(name)
+  return not vim.lsp.is_enabled(name)
+end, require('kago.distro._internal.lsp').servers)
+vim.lsp.config('gopls', { settings = { gopls = { staticcheck = true } } })
+vim.lsp.enable('ryl', false)]],
+      ['after/lsp/ruff.lua'] = "return { root_markers = { 'mine' } }",
+    },
+    [[{
+    disabled = _G.disabled,
+    gopls = vim.lsp.config.gopls.settings.gopls,
+    ruff = vim.lsp.config.ruff.root_markers,
+    ryl = vim.lsp.is_enabled('ryl'),
+  }]]
+  )
+  assert(#got.disabled == 0, vim.inspect(got.disabled))
+  assert(got.gopls.staticcheck and got.gopls.usePlaceholders, vim.inspect(got.gopls))
+  assert(vim.deep_equal(got.ruff, { 'mine' }), vim.inspect(got.ruff))
+  assert(not got.ryl, 'ryl is still enabled')
+end
+
 return T
