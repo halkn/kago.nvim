@@ -23,6 +23,12 @@
 - module は global Lua 変数を定義しない。`operatorfunc` などの関数を受け取る option には
   Lua 関数を直接設定し、`v:lua` 経由で呼ぶための global を作らない。
 
+## kago.distro
+
+- `lua/kago/distro/` か `distro/` を変える前に [docs/distro.md](docs/distro.md) を読む。設定をどこに置くか、
+  LSP と plugin に何を足さないかを決めている。
+- 変えたら `mise run test-distro` も通す。`mise run check` には入っておらず、CI でも必須ではない。
+
 ## 検証
 
 - behavior change には regression test を追加する。
