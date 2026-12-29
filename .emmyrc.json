@@ -17,6 +17,7 @@
     "version": "LuaJIT"
   },
   "workspace": {
+    "ignoreDir": ["${workspaceFolder}/.test-distro"],
     "workspaceRoots": ["${workspaceFolder}/lua", "${workspaceFolder}/distro"],
     "library": ["{env:VIMRUNTIME}/lua", "${workspaceFolder}/tests/types"]
   }

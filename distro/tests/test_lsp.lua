@@ -199,6 +199,13 @@ local function edit_file()
   return path
 end
 
+-- Closes the buffer first: Neovim watches the files of open buffers and reports a deleted one (E211).
+---@param path string
+local function delete_file(path)
+  vim.cmd('bwipeout!')
+  vim.fn.delete(path)
+end
+
 T['lsp format applies the server-declared code actions'] = function()
   scratch({ 'alpha' })
   vim.api.nvim_buf_set_name(0, vim.fn.tempname())
@@ -230,7 +237,7 @@ T['a code action that the server rejects is reported'] = function()
     vim.cmd('silent write')
   end)
   stop_server(client_id)
-  vim.fn.delete(path)
+  delete_file(path)
   assert(#got == 1 and got[1]:find('cannot fix', 1, true), vim.inspect(got))
 end
 
@@ -245,7 +252,7 @@ T['a buffer is formatted on save, also after setup() runs again'] = function()
   vim.cmd('silent write')
   local second = count(requests, 'textDocument/formatting')
   stop_server(client_id)
-  vim.fn.delete(path)
+  delete_file(path)
   assert(first == 1 and second == 2, vim.inspect({ first, second }))
 end
 
@@ -263,7 +270,7 @@ T['a stopped server takes its formatting and highlights with it'] = function()
     vim.api.nvim_exec_autocmds('CursorHold', { buf = 0 })
   end)
   stop_server(kept)
-  vim.fn.delete(path)
+  delete_file(path)
   assert(#got == 0, vim.inspect(got))
 end
 

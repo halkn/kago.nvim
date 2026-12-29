@@ -39,11 +39,13 @@ NVIM_LOG_FILE=/dev/null nvim --headless -n -i NONE \
   -u tests/minimal_init.lua -l tests/run.lua'''
 
 [tasks.test-distro]
-description = "Run the tests of kago.distro"
+description = "Run the tests of kago.distro; installs its plugins into .test-distro/ the first time"
 run = '''
 KAGO_TEST_MINI_TEST="$(mise where http:mini.test)"
 export KAGO_TEST_MINI_TEST
-NVIM_LOG_FILE=/dev/null nvim --clean --headless -n -i NONE \
+export XDG_CONFIG_HOME="$PWD/.test-distro/config" XDG_DATA_HOME="$PWD/.test-distro/data"
+export XDG_STATE_HOME="$PWD/.test-distro/state" XDG_CACHE_HOME="$PWD/.test-distro/cache"
+NVIM_APPNAME=nvim NVIM_LOG_FILE=/dev/null nvim --headless -n -i NONE \
   -u distro/tests/init.lua -c 'luafile distro/tests/run.lua''''
 
 [tasks.check]

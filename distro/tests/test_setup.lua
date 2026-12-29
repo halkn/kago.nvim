@@ -12,11 +12,14 @@ local root = vim.fs.dirname(
 ---@return any
 local function start(files, probe)
   local home = vim.fn.tempname()
+  local config = vim.fs.joinpath(home, vim.env.NVIM_APPNAME or 'nvim')
   for name, content in pairs(files) do
-    local path = vim.fs.joinpath(home, 'nvim', name)
+    local path = vim.fs.joinpath(config, name)
     vim.fn.mkdir(vim.fs.dirname(path), 'p')
     vim.fn.writefile(vim.split(content, '\n'), path)
   end
+  -- The child inherits the data directory. The lockfile makes it use the plugins there as they are, so that nothing is installed again.
+  assert(vim.uv.fs_copyfile(vim.go.packlockfile, vim.fs.joinpath(config, 'nvim-pack-lock.json')))
   local out = vim
     .system({
       vim.v.progpath,
@@ -32,10 +35,8 @@ local function start(files, probe)
       'qa!',
     }, {
       env = {
-        NVIM_APPNAME = 'nvim',
         NVIM_LOG_FILE = '/dev/null',
         XDG_CONFIG_HOME = home,
-        XDG_DATA_HOME = home .. '/data',
         XDG_STATE_HOME = home .. '/state',
         XDG_CACHE_HOME = home .. '/cache',
       },
@@ -58,17 +59,25 @@ T['runtime files of the user win over those of the distribution'] = function()
     vim.bo.filetype = 'gitcommit'
     local order = {}
     for _, path in ipairs(vim.opt.runtimepath:get()) do
-      local name = path:match('/(nvim)$') or path:match('/(nvim/after)$') or path:match('/(distro.*)$')
-      if name and (name:find('distro') or vim.startswith(path, vim.fn.stdpath('config'))) then
-        table.insert(order, name)
+      local config = vim.fn.stdpath('config')
+      local name = path:match('/(distro)$') or path:match('/(distro/after)$')
+      if vim.startswith(path, config) then
+        name = 'config' .. path:sub(#config + 1)
       end
+      table.insert(order, name)
     end
-    return { spell = vim.wo.spell, spelllang = vim.bo.spelllang, order = order }
+    return {
+      spell = vim.wo.spell,
+      spelllang = vim.bo.spelllang,
+      order = order,
+      failures = require('kago.distro').status.failures,
+    }
   end)()]]
   )
+  assert(#got.failures == 0, vim.inspect(got.failures))
   assert(got.spell, 'the ftplugin of the distribution did not run')
   assert(got.spelllang == 'en', 'the user setting was replaced by ' .. got.spelllang)
-  local want = { 'nvim', 'distro', 'distro/after', 'nvim/after' }
+  local want = { 'config', 'distro', 'distro/after', 'config/after' }
   assert(vim.deep_equal(got.order, want), vim.inspect(got.order))
 end
 
@@ -95,6 +104,26 @@ require('kago.distro').setup()]],
   assert(got.reported:find('ui2 is gone', 1, true), got.reported)
   assert(got.cmdheight == 1, "'cmdheight' is 0 without ui2")
   assert(got.autocomplete and got.mapped and got.autocmds > 0, vim.inspect(got))
+end
+
+T['a plugin that fails leaves the other plugins and the modules working'] = function()
+  local got = start(
+    {
+      ['init.lua'] = [[
+package.preload['gitsigns'] = function() error('gitsigns is broken') end
+require('kago.distro').setup()]],
+    },
+    [[{
+    failures = require('kago.distro').status.failures,
+    colorscheme = vim.g.colors_name,
+    dial = vim.fn.maparg('<C-a>', 'n'),
+    statusline = vim.o.statusline,
+  }]]
+  )
+  assert(#got.failures == 1, vim.inspect(got.failures))
+  assert(got.failures[1]:find('^plugins%.gitsigns: .*gitsigns is broken'), got.failures[1])
+  assert(got.colorscheme == 'kanagawa' and got.dial ~= '', vim.inspect(got))
+  assert(got.statusline:find('kago.statusline', 1, true), got.statusline)
 end
 
 T['every LSP server is enabled and the user can override it'] = function()

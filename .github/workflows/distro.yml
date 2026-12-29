@@ -1,0 +1,29 @@
+name: distro
+
+# Not part of the required checks: this installs the latest Neovim and plugins into an empty
+# environment, so an upstream change can break it. The schedule finds that before an update does.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+# The job runs plugin code that nobody has reviewed at that version.
+permissions:
+  contents: read
+
+jobs:
+  test-distro:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+      - uses: jdx/mise-action@v5
+      - run: mise run test-distro
