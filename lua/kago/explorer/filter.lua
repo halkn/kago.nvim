@@ -192,21 +192,33 @@ function Filter:read_input()
   end
 end
 
--- stopinsert takes effect only after the input window has closed. Insert mode then ends in the window
--- that comes next and moves the cursor there one column left, so put it back.
-local function keep_cursor_on_insert_leave()
-  vim.api.nvim_create_autocmd('InsertLeavePre', {
-    once = true,
-    callback = function()
-      local cursor = vim.fn.getcurpos()
-      vim.api.nvim_create_autocmd('InsertLeave', {
-        once = true,
-        callback = function()
-          vim.fn.setpos('.', cursor)
-        end,
-      })
-    end,
-  })
+-- stopinsert takes effect only after the caller has returned. Insert mode then ends in the window that
+-- is current by that time and moves the cursor there one column left, so put it back.
+local function leave_insert()
+  if vim.fn.mode():find('^[iR]') then
+    vim.api.nvim_create_autocmd('InsertLeavePre', {
+      once = true,
+      callback = function()
+        local cursor = vim.fn.getcurpos()
+        vim.api.nvim_create_autocmd('InsertLeave', {
+          once = true,
+          callback = function()
+            vim.fn.setpos('.', cursor)
+          end,
+        })
+      end,
+    })
+  end
+  vim.cmd.stopinsert()
+end
+
+-- Whether Insert mode in the current window was carried over from the prompt that was just left. A window
+-- opened since then may be another prompt, and terminal and prompt buffers control the mode themselves.
+---@param windows integer[] The windows that existed when the prompt opened
+---@return boolean
+local function carried_insert(windows)
+  return vim.list_contains(windows, vim.api.nvim_get_current_win())
+    and not vim.list_contains({ 'prompt', 'terminal' }, vim.bo.buftype)
 end
 
 function Filter:close_input()
@@ -219,10 +231,7 @@ function Filter:close_input()
   self.input_win, self.input_buf = nil, nil
   if win and vim.api.nvim_win_is_valid(win) then
     if vim.api.nvim_get_current_win() == win then
-      if vim.fn.mode():find('^[iR]') then
-        keep_cursor_on_insert_leave()
-      end
-      vim.cmd.stopinsert()
+      leave_insert()
     end
     vim.api.nvim_win_close(win, true)
   end
@@ -243,6 +252,7 @@ function Filter:open_input(parent, actions)
     vim.cmd.startinsert()
     return
   end
+  local windows = vim.api.nvim_list_wins()
   local buf = vim.api.nvim_create_buf(false, true)
   self.input_buf = buf
   vim.b[buf].completion = false
@@ -329,6 +339,9 @@ function Filter:open_input(parent, actions)
         if self.input_buf == buf then
           self:read_input()
           self:close_input()
+          if carried_insert(windows) then
+            leave_insert()
+          end
         end
       end)
     end,

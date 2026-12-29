@@ -74,6 +74,38 @@ local function returns_to(state, cursor)
   eq({ cursor = cursor, mode = 'n' }, { cursor = state.cursor, mode = state.mode })
 end
 
+-- Terminal and prompt buffers control the mode themselves, so leaving a prompt for one must not end it.
+---@param open_prompt fun()
+local function keeps_mode_of_destination(open_prompt)
+  for buftype, expected in pairs({ terminal = 't', prompt = 'i' }) do
+    lua(
+      [[
+        local origin = vim.api.nvim_get_current_win()
+        vim.cmd('botright new')
+        if ... == 'terminal' then
+          vim.api.nvim_open_term(0, {})
+        else
+          vim.bo.buftype = 'prompt'
+        end
+        local win = vim.api.nvim_get_current_win()
+        vim.api.nvim_create_autocmd('WinEnter', { buf = 0, command = 'startinsert' })
+        vim.keymap.set('i', '<F4>', function() vim.api.nvim_set_current_win(win) end)
+        vim.api.nvim_set_current_win(origin)
+      ]],
+      buftype
+    )
+    open_prompt()
+    vim.rpcrequest(child, 'nvim_input', '<F4>')
+    vim.wait(100)
+    eq({ buftype, expected }, { lua('return vim.bo.buftype'), mode() })
+    vim.rpcrequest(child, 'nvim_input', '<C-Bslash><C-n>')
+    wait(function()
+      return mode():sub(1, 1) == 'n'
+    end, 'the destination did not return to Normal mode')
+    lua([[vim.api.nvim_set_current_win(_G.origin); vim.cmd('only')]])
+  end
+end
+
 local INPUT = [[
   require('kago.input').input({ default = 'foo' }, function(value)
     table.insert(_G.calls, {
@@ -83,6 +115,9 @@ local INPUT = [[
     })
   end)
 ]]
+
+-- Ways to leave a prompt for the previous window without closing it.
+local WINDOW_KEYS = { '<Cmd>wincmd p<CR>', '<C-o><C-w>p' }
 
 describe('closing a prompt in Insert mode', function()
   ---@type string
@@ -160,6 +195,13 @@ describe('closing a prompt in Insert mode', function()
       returns_to(press('<CR>'), { 2, 0 })
     end)
 
+    it('keeps the cursor when moving to another window', function()
+      for _, keys in ipairs(WINDOW_KEYS) do
+        open([[require('kago.picker').buffers()]])
+        returns_to(press(keys), { 1, 5 })
+      end
+    end)
+
     it('lets on_choice open an input', function()
       for keys, choice in pairs({ ['<CR>'] = 'a', ['<Esc>'] = 'nil', ['<C-c>'] = 'nil' }) do
         open([[
@@ -227,6 +269,21 @@ describe('closing a prompt in Insert mode', function()
       end
     end)
 
+    it('returns to Normal mode when moving to another window', function()
+      open('_G.open_filter()')
+      eq('n', press('<Cmd>wincmd l<CR>').mode)
+      lua('require("kago.explorer").close()')
+      set_cursor({ 1, 5 })
+      open('_G.open_filter()')
+      returns_to(press('<Cmd>call win_gotoid(' .. lua('return _G.origin') .. ')<CR>'), { 1, 5 })
+    end)
+
+    it('keeps the mode of a terminal or prompt buffer it is left for', function()
+      keeps_mode_of_destination(function()
+        open('_G.open_filter()')
+      end)
+    end)
+
     it('keeps the cursor when selecting the file already open', function()
       open('_G.open_filter()')
       press('file')
@@ -239,6 +296,37 @@ describe('closing a prompt in Insert mode', function()
   end)
 
   describe('from the input', function()
+    it('keeps the cursor and cancels in Normal mode when moving to another window', function()
+      for _, keys in ipairs(WINDOW_KEYS) do
+        lua('_G.calls = {}')
+        open(INPUT)
+        press(keys)
+        wait(function()
+          return lua('return #_G.calls > 0')
+        end, 'the input was not cancelled')
+        local state = press('<Ignore>')
+        returns_to(state, { 1, 5 })
+        eq({ { value = 'cancelled', mode = 'n', cursor = { 1, 5 } } }, state.calls)
+      end
+    end)
+
+    it('keeps the mode of a terminal or prompt buffer it is left for', function()
+      keeps_mode_of_destination(function()
+        open(INPUT)
+      end)
+    end)
+
+    it('stays in Insert mode when another prompt takes over', function()
+      open([[
+        require('kago.input').input({}, function() end)
+        vim.keymap.set('i', '<F3>', function()
+          require('kago.picker').buffers()
+        end)
+      ]])
+      eq('i', press('<F3>').mode)
+      returns_to(press('<Esc>'), { 1, 5 })
+    end)
+
     it('keeps the cursor and calls on_confirm once in Normal mode', function()
       for keys, value in pairs({
         ['<CR>'] = 'foo',
@@ -269,6 +357,8 @@ describe('closing a prompt in Insert mode', function()
         eq({ cursor = { 1, 5 }, mode = 'i' }, { cursor = state.cursor, mode = state.mode })
         eq({ { value = 'foo', mode = 'i', cursor = { 1, 5 } } }, state.calls)
       end
+      open(INPUT)
+      eq('i', press('<Cmd>wincmd p<CR>').mode)
     end)
 
     it('lets on_confirm open another input', function()
