@@ -126,6 +126,17 @@ require('kago.distro').setup()]],
   assert(got.statusline:find('kago.statusline', 1, true), got.statusline)
 end
 
+T['the leaders are left to the user'] = function()
+  local got = start(
+    { ['init.lua'] = "require('kago.distro').setup()" },
+    '{ leaders = { vim.g.mapleader or vim.NIL, vim.g.maplocalleader or vim.NIL } }'
+  )
+  assert(
+    vim.deep_equal(got.leaders, { vim.NIL, vim.NIL }),
+    'setup() must not set a leader: ' .. vim.inspect(got.leaders)
+  )
+end
+
 T['every LSP server is enabled and the user can override it'] = function()
   local got = start(
     {

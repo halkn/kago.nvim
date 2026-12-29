@@ -108,7 +108,6 @@ local function scratch(lines)
 end
 
 describe('integration boundaries', function()
-  -- Every spec, including those that run caller-defined mappings, must leave _G as it was.
   after_each(function()
     restore_globals()
     local names = {}
@@ -118,7 +117,11 @@ describe('integration boundaries', function()
       end
     end
     table.sort(names)
-    eq({}, names, { fail_reason = 'unexpected globals: ' .. table.concat(names, ', ') })
+    eq({}, names, {
+      fail_reason = 'unexpected globals: '
+        .. table.concat(names, ', ')
+        .. ". Make them local, and set options such as 'operatorfunc' to a Lua function.",
+    })
   end)
 
   it('leaves providers and entrypoint mappings to the caller', function()
