@@ -59,6 +59,8 @@
 ---@field show fun(items: kago.picker.Item[], match_count: integer, cursor_idx: integer?)
 ---@field set_cursor_idx fun(idx: integer)
 ---@field get_current_item fun(): kago.picker.Item?
+---@field get_query fun(): string
+---@field clear_query fun() Leaves the list to the caller; on_query_change is not called
 ---@field update_preview fun()
 ---@field move_cursor fun(delta: integer)
 ---@field accept fun(split_cmd: kago.picker.Split?)

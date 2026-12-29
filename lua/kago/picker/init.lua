@@ -177,6 +177,14 @@ local function show_matches()
   refresh()
 end
 
+local function clear_query()
+  -- The change must not be reported to the source as an edit.
+  state.query = ''
+  if state.prompt_buf and vim.api.nvim_buf_is_valid(state.prompt_buf) then
+    vim.api.nvim_buf_set_lines(state.prompt_buf, 0, -1, false, { '> ' })
+  end
+end
+
 ---@type fun(): kago.picker.SourceContext
 local build_source_context
 
@@ -245,6 +253,10 @@ function build_source_context()
     get_current_item = function()
       return state.filtered[state.cursor_idx]
     end,
+    get_query = function()
+      return ui.get_query(state)
+    end,
+    clear_query = clear_query,
     update_preview = update_preview,
     move_cursor = move_cursor,
     accept = accept,
@@ -390,8 +402,8 @@ function M._switch_source(target_name)
     for lhs in pairs(state.source_def and state.source_def.keymaps or {}) do
       pcall(vim.keymap.del, 'i', lhs, { buf = state.prompt_buf })
     end
-    vim.api.nvim_buf_set_lines(state.prompt_buf, 0, -1, false, { '> ' })
   end
+  clear_query()
   start_source(target, {})
 
   if not target.on_open then

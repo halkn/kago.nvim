@@ -194,10 +194,35 @@ function source.on_open(ctx)
   current_session = new_session()
   show_tree(ctx)
 
+  -- Filtered rows all look open whatever open_dirs says.
   ---@param dir kago.picker.TreeNode
-  ---@param open boolean?
-  local function set_open(dir, open)
-    current_session.open_dirs[dir.path] = open
+  local function is_open(dir)
+    return ctx.get_query() == '' and current_session.open_dirs[dir.path]
+  end
+
+  -- Leaves the filter, because the filtered rows cannot show what is open.
+  ---@param dir kago.picker.TreeNode
+  local function open(dir)
+    ctx.clear_query()
+    local path = dir.path
+    while path ~= '.' do
+      current_session.open_dirs[path] = true
+      path = vim.fs.dirname(path)
+    end
+    local items = flatten()
+    local selected
+    for i, item in ipairs(items) do
+      if item.text == dir.path then
+        selected = i
+        break
+      end
+    end
+    ctx.show(items, #(current_session.all_files or {}), selected)
+  end
+
+  ---@param dir kago.picker.TreeNode
+  local function close(dir)
+    current_session.open_dirs[dir.path] = nil
     show_tree(ctx)
   end
 
@@ -205,7 +230,7 @@ function source.on_open(ctx)
     local item = ctx.get_current_item()
     local dir = dir_of(item)
     if dir then
-      set_open(dir, true)
+      open(dir)
     elseif item then
       ctx.accept()
     end
@@ -217,8 +242,8 @@ function source.on_open(ctx)
       return
     end
     local dir = dir_of(item)
-    if dir and current_session.open_dirs[dir.path] then
-      set_open(dir, nil)
+    if dir and is_open(dir) then
+      close(dir)
       return
     end
     local parent_path = vim.fn.fnamemodify(item.text, ':h')
@@ -252,8 +277,10 @@ function source.on_open(ctx)
   vim.keymap.set('n', 'h', collapse, opts)
   vim.keymap.set('n', '<CR>', function()
     local dir = dir_of(ctx.get_current_item())
-    if dir then
-      set_open(dir, not current_session.open_dirs[dir.path] or nil)
+    if dir and is_open(dir) then
+      close(dir)
+    elseif dir then
+      open(dir)
     else
       ctx.accept()
     end
