@@ -448,11 +448,17 @@ end
 
 local function set_prompt_keymaps()
   local opts = { silent = true, buf = state.prompt_buf }
+  -- TextChangedI waits until no typeahead is left, so the list may still be the one for an older query.
+  ---@param delta integer
+  local function move(delta)
+    on_query_change()
+    move_cursor(delta)
+  end
   vim.keymap.set('i', { '<C-n>', '<C-j>', '<Down>' }, function()
-    move_cursor(1)
+    move(1)
   end, opts)
   vim.keymap.set('i', { '<C-p>', '<C-k>', '<Up>' }, function()
-    move_cursor(-1)
+    move(-1)
   end, opts)
 
   -- End Insert mode before the action: a callback that runs while it is still ending can neither start

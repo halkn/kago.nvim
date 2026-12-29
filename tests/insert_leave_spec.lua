@@ -203,16 +203,26 @@ describe('closing a prompt in Insert mode', function()
     end)
 
     it('acts on the item the cursor was moved to', function()
-      for choice, keys in pairs({ a3 = { '<C-n>', '<C-n>' }, a2 = { 'a', '<C-n>' }, b1 = { 'b' } }) do
+      for _, case in ipairs({
+        { 'a3', { '<C-n>', '<C-n>', '<CR>' } },
+        { 'a2', { 'a', '<C-n>', '<CR>' } },
+        { 'a3', { 'a', '<C-p>', '<CR>' } },
+        { 'b1', { 'b', '<CR>' } },
+        -- A query and the keys after it can arrive in one input.
+        { 'a2', { 'a<C-n>', '<CR>' } },
+        { 'a2', { 'a<C-n><CR>' } },
+        { 'a3', { 'a<C-p>', '<CR>' } },
+      }) do
+        local choice, inputs = case[1], case[2]
         open([[
           require('kago.picker').ui_select({ 'a1', 'a2', 'a3', 'b1' }, {}, function(item)
             _G.calls = { item }
           end)
         ]])
-        for _, key in ipairs(keys) do
-          press(key)
+        for _, keys in ipairs(inputs) do
+          press(keys)
         end
-        eq({ choice }, press('<CR>').calls)
+        eq({ inputs, { choice } }, { inputs, lua('return _G.calls') })
       end
       for _, keys in ipairs({ '<C-v>', '<C-x>' }) do
         open([[require('kago.picker').buf_lines()]])
