@@ -6,6 +6,8 @@
 
 - [README の Integration model](README.md#integration-model) を利用者向けの動作契約として維持する。
   この契約を変更する場合は、README と対応する境界テストを同じ変更で更新する。
+- `lsp/`・`after/`・`plugin/`・`ftplugin/` などの runtime ディレクトリをリポジトリ直下に置かない。
+  plugin を入れただけで Neovim が読み込み、契約が破れる。distro で使うものは `distro/` に置く。
 - public API を不用意に拡張する前に、既存 API で要求を満たせないことを示す。
 
 ## 内部設計
@@ -34,3 +36,9 @@
 - behavior change には regression test を追加する。
 - 静的解析の警告は suppression で隠さず、型に関する警告は annotation で解決する。
 - 終了前に `mise run check` を通す。テスト環境と実行方法は [Contributing](CONTRIBUTING.md) を参照する。
+
+## 言語
+
+- コード、コメント、README、CONTRIBUTING、commit メッセージ、PR のタイトルは英語で書く。
+  commit メッセージと PR のタイトルは Conventional Commits の形にする。
+- `AGENTS.md`、`docs/`、PR の本文は日本語で書く。
