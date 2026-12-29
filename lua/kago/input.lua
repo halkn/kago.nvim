@@ -6,6 +6,9 @@ function M.input(opts, on_confirm)
   on_confirm = on_confirm or function() end
   local prompt = (opts.prompt or 'Input'):gsub('%s*:%s*$', '')
   local default = opts.default or ''
+  -- Opened from Insert mode, <C-o> (ni*) or Terminal mode, the input must not end that mode.
+  local mode = vim.api.nvim_get_mode().mode
+  local keep_insert = mode:find('^[iRt]') ~= nil or mode:find('^ni') ~= nil
 
   local width = math.max(40, #prompt + 10)
   local row = math.floor((vim.o.lines - 3) / 2)
@@ -64,13 +67,33 @@ function M.input(opts, on_confirm)
 
   local map_opts = { silent = true, buf = buf }
 
-  vim.keymap.set('i', '<CR>', function()
+  local function confirm()
     finish(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or '')
-  end, map_opts)
-
-  vim.keymap.set({ 'i', 'n' }, { '<Esc>', '<C-c>' }, function()
+  end
+  local function cancel()
     finish(nil)
-  end, map_opts)
+  end
+
+  -- Leave Insert mode while the input is still current: ending it later would move the cursor of the
+  -- caller's window, and on_confirm could not start Insert mode for itself.
+  ---@param modes string|string[]
+  ---@param lhs string|string[]
+  ---@param plug string
+  ---@param action fun()
+  local function map_close(modes, lhs, plug, action)
+    if keep_insert then
+      vim.keymap.set(modes, lhs, action, map_opts)
+      return
+    end
+    vim.keymap.set('n', plug, action, map_opts)
+    vim.keymap.set(modes, lhs, function()
+      -- Each call inserts before pending typeahead, so <C-\><C-n> runs first. It must not be remapped.
+      vim.api.nvim_feedkeys(vim.keycode(plug), 'im', false)
+      vim.api.nvim_feedkeys(vim.keycode('<C-\\><C-n>'), 'in', false)
+    end, map_opts)
+  end
+  map_close('i', '<CR>', '<Plug>(kago-input-confirm)', confirm)
+  map_close({ 'i', 'n' }, { '<Esc>', '<C-c>' }, '<Plug>(kago-input-cancel)', cancel)
 
   -- Emacs-style motions, kept identical to the picker prompt.
   vim.keymap.set('i', '<C-b>', '<Left>', map_opts)

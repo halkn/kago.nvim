@@ -74,6 +74,16 @@ local function returns_to(state, cursor)
   eq({ cursor = cursor, mode = 'n' }, { cursor = state.cursor, mode = state.mode })
 end
 
+local INPUT = [[
+  require('kago.input').input({ default = 'foo' }, function(value)
+    table.insert(_G.calls, {
+      value = value or 'cancelled',
+      mode = vim.fn.mode(),
+      cursor = vim.api.nvim_win_get_cursor(0),
+    })
+  end)
+]]
+
 describe('closing a prompt in Insert mode', function()
   ---@type string
   local dir
@@ -188,6 +198,61 @@ describe('closing a prompt in Insert mode', function()
         return lua('return vim.api.nvim_get_current_win() == _G.origin')
       end, 'the result was not opened')
       returns_to(press('<Ignore>'), { 1, 5 })
+    end)
+  end)
+
+  describe('from the input', function()
+    it('keeps the cursor and calls on_confirm once in Normal mode', function()
+      for keys, value in pairs({
+        ['<CR>'] = 'foo',
+        ['<Esc>'] = 'cancelled',
+        ['<C-c>'] = 'cancelled',
+        ['<C-o><Esc>'] = 'cancelled',
+      }) do
+        lua('_G.calls = {}')
+        open(INPUT)
+        local state = press(keys)
+        returns_to(state, { 1, 5 })
+        eq({ { value = value, mode = 'n', cursor = { 1, 5 } } }, state.calls)
+      end
+    end)
+
+    it('applies keys typed right after confirming to the caller window', function()
+      open(INPUT)
+      eq('abcdeghij', press('<CR>x').line)
+    end)
+
+    it('returns to Insert mode when opened from it', function()
+      vim.rpcrequest(child, 'nvim_input', 'i')
+      for _, prefix in ipairs({ '', '<C-o>' }) do
+        lua('_G.calls = {}')
+        vim.rpcrequest(child, 'nvim_input', prefix)
+        open(INPUT)
+        local state = press('<CR>')
+        eq({ cursor = { 1, 5 }, mode = 'i' }, { cursor = state.cursor, mode = state.mode })
+        eq({ { value = 'foo', mode = 'i', cursor = { 1, 5 } } }, state.calls)
+      end
+    end)
+
+    it('lets on_confirm open another input', function()
+      open([[
+        local input = require('kago.input').input
+        input({}, function(first)
+          input({}, function(second)
+            _G.calls = { first, second }
+          end)
+        end)
+      ]])
+      press('one<CR>')
+      local state = press('two<CR>')
+      returns_to(state, { 1, 5 })
+      eq({ 'one', 'two' }, state.calls)
+    end)
+
+    it('lets on_confirm start Insert mode', function()
+      open([[require('kago.input').input({}, function() vim.cmd.startinsert() end)]])
+      press('<CR>')
+      eq('abcdeXfghij', press('X').line)
     end)
   end)
 end)
