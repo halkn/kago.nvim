@@ -216,7 +216,7 @@ describe('explorer git', function()
       below_root = below_root or mark[2] > 0
     end
     assert(below_root, 'filtering an ignored root must keep decorating the entries below it')
-    feed('<Esc>')
+    feed('/<C-u><Esc>')
     vim.fn.writefile({}, root .. '/.gitignore')
     feed('u')
     assert(

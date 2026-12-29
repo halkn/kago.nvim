@@ -131,7 +131,7 @@ local function render(state)
 end
 
 ---@param state kago.explorer.State
----@param confirm fun()
+---@param confirm fun(split_cmd?: kago.explorer.Split)
 local function open_filter(state, confirm)
   if not state.filter then
     state.filter = filter.new(function(search)
@@ -159,6 +159,7 @@ local function open_filter(state, confirm)
   end
   search:open_input(assert(state.win), {
     confirm = confirm,
+    close = M.close,
     move = function(delta)
       local win = assert(state.win)
       local row = vim.api.nvim_win_get_cursor(win)[1]
@@ -211,12 +212,16 @@ local function expand_if_under_root(state, path)
 end
 
 ---@param state kago.explorer.State
-local function accept(state)
+---@param split_cmd kago.explorer.Split?
+local function accept(state, split_cmd)
   local entry = current(state)
   if not entry then
     return
   end
   if entry.dir then
+    if split_cmd then
+      return
+    end
     if state.filter and state.filter.query ~= '' then
       reset_filter(state)
       expand_if_under_root(state, entry.path)
@@ -246,13 +251,15 @@ local function accept(state)
     vim.cmd('rightbelow vnew')
     target = vim.api.nvim_get_current_win()
     vim.api.nvim_win_resize(assert(state.win), 32, -1)
+    split_cmd = nil
   end
   state.target = target
   vim.api.nvim_set_current_win(target)
-  if vim.api.nvim_buf_get_name(0) == entry.path then
+  if not split_cmd and vim.api.nvim_buf_get_name(0) == entry.path then
     return
   end
-  local ok, open_err = pcall(vim.cmd.edit, { args = { entry.path }, magic = { file = false } })
+  local ok, open_err =
+    pcall(vim.cmd[split_cmd or 'edit'], { args = { entry.path }, magic = { file = false } })
   if not ok then
     notify(open_err)
     vim.api.nvim_set_current_win(assert(state.win))
@@ -260,22 +267,32 @@ local function accept(state)
 end
 
 ---@param state kago.explorer.State
+---@param entry kago.explorer.Entry
+local function is_expanded(state, entry)
+  return entry.dir
+    and state.expanded[entry.path]
+    and not (state.filter and state.filter.query ~= '')
+end
+
+---@param state kago.explorer.State
 ---@return kago.explorer.Actions
 local function build_actions(state)
   return {
-    accept = function()
-      accept(state)
+    accept = function(split_cmd)
+      accept(state, split_cmd)
+    end,
+    expand = function()
+      local entry = current(state)
+      if entry and not is_expanded(state, entry) then
+        accept(state)
+      end
     end,
     collapse = function()
       local entry = current(state)
       if not entry then
         return
       end
-      if
-        entry.dir
-        and state.expanded[entry.path]
-        and not (state.filter and state.filter.query ~= '')
-      then
+      if is_expanded(state, entry) then
         state.expanded[entry.path] = nil
         state.selected = entry.path
       else
@@ -332,13 +349,9 @@ local function build_actions(state)
       end
     end,
     filter = function()
-      open_filter(state, function()
-        accept(state)
+      open_filter(state, function(split_cmd)
+        accept(state, split_cmd)
       end)
-    end,
-    clear_filter = function()
-      reset_filter(state)
-      render(state)
     end,
     close = M.close,
   }

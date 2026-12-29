@@ -162,11 +162,11 @@ describe('explorer filter', function()
     vim.api.nvim_set_current_win(sidebar)
     feed('/')
     input = vim.api.nvim_get_current_buf()
-    feed('<Esc>')
+    feed('A<Esc>')
     eq(sidebar, vim.api.nvim_get_current_win())
     assert(not vim.api.nvim_buf_is_valid(input), 'input scratch buffer should be wiped')
     assert(assert(lines(buf)[1]):find('2 matches', 1, true))
-    feed('<Esc>')
+    feed('/<C-u><Esc>')
     assert(vim.deep_equal(lines(buf), original_lines), 'clear should restore expansion state')
     assert(vim.deep_equal(vim.api.nvim_win_get_cursor(sidebar), original_cursor))
 
@@ -180,8 +180,7 @@ describe('explorer filter', function()
     eq(1, #lines(buf))
     feed('/<CR>')
     equal(vim.bo.filetype, 'kago-explorer-filter')
-    feed('<Esc>')
-    feed('<Esc>')
+    feed('A<C-u><Esc>')
     feed('/Target<Esc>')
     assert(vim.wait(5000, function()
       return row_for(buf, 'Target.lua') ~= nil
@@ -218,6 +217,69 @@ describe('explorer filter', function()
     explorer.open({ root = root })
     assert(not vim.api.nvim_get_current_line():find('matches', 1, true))
     explorer.close()
+  end)
+
+  it('rescans files after the filter is cleared', function()
+    explorer.open({ root = root })
+    local buf = vim.api.nvim_get_current_buf()
+    feed('/target<Esc>')
+    assert(vim.wait(5000, function()
+      return row_for(buf, 'Target.lua') ~= nil
+    end))
+    feed('/<C-u><Esc>')
+    vim.fn.writefile({}, root .. '/closed/new-target.txt')
+    feed('/target<Esc>')
+    assert(
+      vim.wait(5000, function()
+        return row_for(buf, 'new-target.txt') ~= nil
+      end),
+      'a new search should find files created after the previous one was cleared'
+    )
+  end)
+
+  it('edits the query with the picker prompt keys', function()
+    explorer.open({ root = root })
+    feed('i')
+    local input = vim.api.nvim_get_current_buf()
+    eq('kago-explorer-filter', vim.bo[input].filetype)
+    feed('Abc<C-a>a<C-e>dx<C-h><C-b><C-b>-<C-f>+')
+    eq({ 'ab-c+d' }, lines(input))
+  end)
+
+  it('opens the selected result in a split from the input', function()
+    for _, key in ipairs({ '<C-v>', '<C-x>' }) do
+      vim.cmd.enew()
+      local target = vim.api.nvim_get_current_win()
+      explorer.open({ root = root })
+      local sidebar, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+      feed('/Target<Esc>')
+      assert(vim.wait(5000, function()
+        return row_for(buf, 'Target.lua') ~= nil
+      end))
+      feed('/' .. key)
+      eq(root .. '/closed/deep/Target.lua', vim.api.nvim_buf_get_name(0))
+      local opened = { 'leaf', vim.api.nvim_get_current_win() }
+      local editing = key == '<C-v>' and { opened, { 'leaf', target } }
+        or { { 'col', { opened, { 'leaf', target } } } }
+      eq({ 'row', { { 'leaf', sidebar }, unpack(editing) } }, vim.fn.winlayout())
+      explorer.close()
+      vim.cmd('silent! only!')
+    end
+  end)
+
+  it('closes the explorer from the input with the picker close keys', function()
+    for _, keys in ipairs({ 'A<C-c>', '<C-c>', '<Esc>' }) do
+      vim.cmd.enew()
+      local target = vim.api.nvim_get_current_win()
+      explorer.open({ root = root })
+      local sidebar = vim.api.nvim_get_current_win()
+      feed('/')
+      local input = vim.api.nvim_get_current_buf()
+      feed(keys)
+      assert(not vim.api.nvim_win_is_valid(sidebar), keys .. ' should close the explorer')
+      assert(not vim.api.nvim_buf_is_valid(input))
+      eq(target, vim.api.nvim_get_current_win())
+    end
   end)
 
   it('renders process spawn errors in the sidebar', function()
