@@ -192,6 +192,23 @@ function Filter:read_input()
   end
 end
 
+-- stopinsert takes effect only after the input window has closed. Insert mode then ends in the window
+-- that comes next and moves the cursor there one column left, so put it back.
+local function keep_cursor_on_insert_leave()
+  vim.api.nvim_create_autocmd('InsertLeavePre', {
+    once = true,
+    callback = function()
+      local cursor = vim.fn.getcurpos()
+      vim.api.nvim_create_autocmd('InsertLeave', {
+        once = true,
+        callback = function()
+          vim.fn.setpos('.', cursor)
+        end,
+      })
+    end,
+  })
+end
+
 function Filter:close_input()
   self.input_tick = self.input_tick + 1
   if self.query == '' then
@@ -202,6 +219,9 @@ function Filter:close_input()
   self.input_win, self.input_buf = nil, nil
   if win and vim.api.nvim_win_is_valid(win) then
     if vim.api.nvim_get_current_win() == win then
+      if vim.fn.mode():find('^[iR]') then
+        keep_cursor_on_insert_leave()
+      end
       vim.cmd.stopinsert()
     end
     vim.api.nvim_win_close(win, true)

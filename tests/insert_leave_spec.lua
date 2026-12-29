@@ -1,0 +1,193 @@
+-- Closing a prompt gives back the caller's cursor and mode. nvim_feedkeys(..., 'x') ends Insert mode
+-- by itself, so these cases send real input to a child Neovim.
+local eq = require('mini.test').expect.equality
+
+---@type integer
+local child
+
+local function lua(code, ...)
+  return vim.rpcrequest(child, 'nvim_exec_lua', code, { ... })
+end
+
+---@return string
+local function mode()
+  return vim.rpcrequest(child, 'nvim_get_mode').mode
+end
+
+---@param done fun(): boolean
+---@param message string
+local function wait(done, message)
+  assert(vim.wait(5000, done, 10), message)
+end
+
+-- Opens a prompt with code and waits until it takes input.
+---@param code string
+local function open(code)
+  lua(
+    [[
+      local open = assert(loadstring(...))
+      vim.keymap.set({ 'n', 'i' }, '<F2>', open)
+      _G.origin = vim.api.nvim_get_current_win()
+    ]],
+    code
+  )
+  vim.rpcrequest(child, 'nvim_input', '<F2>')
+  wait(function()
+    return mode() == 'i' and lua('return vim.api.nvim_get_current_win() ~= _G.origin')
+  end, 'the prompt did not open')
+end
+
+-- Presses keys and returns the state once every one of them has been handled.
+---@param keys string
+---@return { cursor: integer[], mode: string, line: string, calls: any[] }
+local function press(keys)
+  lua([[
+    _G.settled = false
+    vim.keymap.set({ 'n', 'i' }, '<F12>', function() _G.settled = true end)
+  ]])
+  vim.rpcrequest(child, 'nvim_input', keys)
+  -- A separate write, so that closing never sees the marker as typeahead.
+  vim.wait(50)
+  vim.rpcrequest(child, 'nvim_input', '<F12>')
+  wait(function()
+    return lua('return _G.settled')
+  end, 'the keys were not handled')
+  local state = lua([[
+    return {
+      cursor = vim.api.nvim_win_get_cursor(0),
+      line = vim.api.nvim_get_current_line(),
+      calls = _G.calls,
+    }
+  ]])
+  state.mode = mode()
+  return state
+end
+
+---@param cursor integer[]
+local function set_cursor(cursor)
+  lua('vim.api.nvim_win_set_cursor(0, ...)', cursor)
+end
+
+---@param state { cursor: integer[], mode: string }
+---@param cursor integer[]
+local function returns_to(state, cursor)
+  eq({ cursor = cursor, mode = 'n' }, { cursor = state.cursor, mode = state.mode })
+end
+
+describe('closing a prompt in Insert mode', function()
+  ---@type string
+  local dir
+
+  before_each(function()
+    dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, 'p')
+    dir = assert(vim.uv.fs_realpath(dir))
+    vim.fn.writefile({ 'abcdefghij', 'second line', 'あいうえ' }, dir .. '/file')
+    child = vim.fn.jobstart({
+      vim.v.progpath,
+      '--embed',
+      '--headless',
+      '-n',
+      '-i',
+      'NONE',
+      '-u',
+      'tests/minimal_init.lua',
+    }, { rpc = true })
+    assert(child > 0, 'could not start the child Neovim')
+    lua(
+      [[
+        _G.calls = {}
+        vim.cmd.edit(...)
+        vim.api.nvim_win_set_cursor(0, { 1, 5 })
+      ]],
+      dir .. '/file'
+    )
+  end)
+
+  after_each(function()
+    vim.fn.jobstop(child)
+    vim.fn.delete(dir, 'rf')
+  end)
+
+  describe('from the picker', function()
+    it('keeps the cursor and returns to Normal mode', function()
+      for _, keys in ipairs({ '<Esc>', '<C-c>', '<CR>', '<Insert><Esc>', '<C-o><Esc>' }) do
+        open([[require('kago.picker').buffers()]])
+        returns_to(press(keys), { 1, 5 })
+      end
+    end)
+
+    it('keeps the cursor at either end of a line and on multibyte text', function()
+      for _, cursor in ipairs({ { 1, 0 }, { 1, 9 }, { 3, 6 }, { 3, 9 } }) do
+        set_cursor(cursor)
+        open([[require('kago.picker').buffers()]])
+        returns_to(press('<Esc>'), cursor)
+      end
+    end)
+
+    it('keeps the cursor after picker.close()', function()
+      open([[
+        require('kago.picker').buffers()
+        vim.keymap.set('i', '<F3>', require('kago.picker').close)
+      ]])
+      returns_to(press('<F3>'), { 1, 5 })
+    end)
+
+    it('keeps the cursor after ui_select, or where its callback puts it', function()
+      open([[require('kago.picker').ui_select({ 'a' }, {}, function() end)]])
+      returns_to(press('<CR>'), { 1, 5 })
+      open([[
+        require('kago.picker').ui_select({ 'a' }, {}, function()
+          vim.api.nvim_win_set_cursor(0, { 2, 3 })
+        end)
+      ]])
+      returns_to(press('<CR>'), { 2, 3 })
+    end)
+
+    it('still jumps to the selected line', function()
+      open([[require('kago.picker').buf_lines()]])
+      press('second')
+      returns_to(press('<CR>'), { 2, 0 })
+    end)
+
+    it('does not affect later uses of Insert mode', function()
+      open([[require('kago.picker').buffers()]])
+      press('<Esc>')
+      returns_to(press('i<Esc>'), { 1, 4 })
+    end)
+  end)
+
+  describe('from the explorer filter', function()
+    before_each(function()
+      lua(
+        [[
+          local root = ...
+          _G.open_filter = function()
+            local explorer = require('kago.explorer')
+            explorer.open({ root = root })
+            vim.keymap.set('i', '<F3>', explorer.close)
+            vim.api.nvim_feedkeys('/', 'm', false)
+          end
+        ]],
+        dir
+      )
+    end)
+
+    it('keeps the cursor when the filter closes the explorer', function()
+      for _, keys in ipairs({ '<C-c>', '<F3>', '<Insert><C-c>', '<C-o><C-c>' }) do
+        open('_G.open_filter()')
+        returns_to(press(keys), { 1, 5 })
+      end
+    end)
+
+    it('keeps the cursor when selecting the file already open', function()
+      open('_G.open_filter()')
+      press('file')
+      wait(function()
+        press('<CR>')
+        return lua('return vim.api.nvim_get_current_win() == _G.origin')
+      end, 'the result was not opened')
+      returns_to(press('<Ignore>'), { 1, 5 })
+    end)
+  end)
+end)
