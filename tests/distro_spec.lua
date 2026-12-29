@@ -43,11 +43,12 @@ end
 describe('distribution boundary', function()
   local root = vim.fn.getcwd()
 
-  -- Neovim loads these from every plugin, some only for one filetype or language.
   it('has no runtime directory at the root of the plugin', function()
     local names = '{after,autoload,colors,compiler,ftdetect,ftplugin,indent,keymap,lsp,parser,'
       .. 'plugin,queries,syntax}'
-    eq({}, vim.fn.glob(root .. '/' .. names, false, true))
+    eq({}, vim.fn.glob(root .. '/' .. names, false, true), {
+      fail_reason = 'Neovim would load these as soon as the plugin is installed. Move them to distro/.',
+    })
   end)
 
   it('does nothing when kago.distro is only required', function()
