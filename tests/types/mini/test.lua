@@ -24,7 +24,15 @@ function M.expect.equality(left, right, opts) end
 ---@param msg? string
 function M.skip(msg) end
 
-function M.setup() end
+---@param config? table
+function M.setup(config) end
+
+---@param opts? table
+---@return table
+function M.new_set(opts) end
+
+---@param opts? table
+function M.run(opts) end
 
 ---@param file string
 function M.run_file(file) end

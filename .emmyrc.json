@@ -17,7 +17,7 @@
     "version": "LuaJIT"
   },
   "workspace": {
-    "workspaceRoots": ["${workspaceFolder}/lua"],
+    "workspaceRoots": ["${workspaceFolder}/lua", "${workspaceFolder}/distro"],
     "library": ["{env:VIMRUNTIME}/lua", "${workspaceFolder}/tests/types"]
   }
 }

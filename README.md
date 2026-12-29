@@ -35,6 +35,9 @@ omits icons when neither is available.
 
 ## Integration model
 
+This section describes the modules. [`kago.distro`](#distribution) is the one exception, and does
+nothing until its `setup()` is called.
+
 There is no top-level `require('kago').setup()`. Each module can be required and configured without
 loading or setting up unrelated `kago.*` modules.
 
@@ -203,6 +206,23 @@ require('kago.pairs').setup({
 ```lua
 require('kago.replace').setup({ mappings = { replace = 'R' } })
 ```
+
+## Distribution
+
+`require('kago.distro').setup()` turns Neovim into the author's own setup. Unlike the modules, it
+sets options, global mappings and autocmds, and loads its own filetype plugins. Nothing happens
+until it is called:
+
+```lua
+vim.g.mapleader = ' '
+vim.g.maplocalleader = ','
+require('kago.distro').setup()
+```
+
+Set both leaders first: its mappings use them but it does not choose the keys. To override a setting,
+set it after `setup()`, or for one filetype in your own `after/ftplugin/`. If a part fails, `setup()`
+reports it and goes on with the others. It takes no options, supports only the current stable Neovim,
+and changes without notice; use the modules above if you want something stable.
 
 ## Contributing
 

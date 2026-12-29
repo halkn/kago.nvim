@@ -64,10 +64,11 @@ local level_config = {
   },
 }
 
+-- `default` keeps a group that the user has already set.
 local function setup_highlights()
   for _, c in pairs(level_config) do
     local fg = vim.api.nvim_get_hl(0, { name = c.hl }).fg
-    vim.api.nvim_set_hl(0, c.title_hl, { fg = fg, bold = true })
+    vim.api.nvim_set_hl(0, c.title_hl, { fg = fg, bold = true, default = true })
   end
 end
 

@@ -5,7 +5,7 @@ local preview = require('kago.picker.preview')
 local select = require('kago.picker.select')
 local win = require('kago.picker.window')
 
-vim.api.nvim_set_hl(0, 'PickerMatch', { link = 'Special' })
+vim.api.nvim_set_hl(0, 'PickerMatch', { link = 'Special', default = true })
 vim.api.nvim_set_hl(0, 'KagoPickerStatus', { link = 'Comment', default = true })
 vim.api.nvim_set_hl(0, 'KagoPickerError', { link = 'DiagnosticError', default = true })
 
