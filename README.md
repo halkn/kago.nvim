@@ -210,8 +210,8 @@ require('kago.replace').setup({ mappings = { replace = 'R' } })
 ## Distribution
 
 `require('kago.distro').setup()` turns Neovim into the author's own setup. Unlike the modules, it
-sets options, global mappings and autocmds, and loads its own filetype plugins. Nothing happens
-until it is called:
+sets options, global mappings and autocmds, loads its own filetype plugins, and enables LSP servers.
+Nothing happens until it is called:
 
 ```lua
 vim.g.mapleader = ' '
@@ -223,6 +223,22 @@ Set both leaders first: its mappings use them but it does not choose the keys. T
 set it after `setup()`, or for one filetype in your own `after/ftplugin/`. If a part fails, `setup()`
 reports it and goes on with the others. It takes no options, supports only the current stable Neovim,
 and changes without notice; use the modules above if you want something stable.
+
+It enables the LSP servers in [`distro/lsp/`](distro/lsp) but does not install them. A missing server
+is skipped; for Python, Neovim reports it. Buffers are formatted on save where a server supports it,
+except Go: formatting is turned off in gopls.
+
+In a project with `uv.lock` or `.venv`, pyright and ruff run through `uv run`, which can execute code
+from that project as soon as you open a Python file. Open only projects you trust.
+
+Change or disable a server after `setup()`, or put the changes in your own `after/lsp/<name>.lua`; a
+file in `lsp/` loses to the distribution's. The distribution's in turn loses to one from a plugin such
+as nvim-lspconfig:
+
+```lua
+vim.lsp.config('gopls', { settings = { gopls = { staticcheck = true } } })
+vim.lsp.enable('ryl', false)
+```
 
 ## Contributing
 

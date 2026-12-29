@@ -57,6 +57,7 @@ function M.setup()
   setup_part('messages')
   setup_part('keymaps')
   setup_part('autocmds')
+  setup_part('lsp')
   M.status.done = true
 end
 
