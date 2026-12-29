@@ -251,6 +251,22 @@ describe('picker', function()
     temporary_paths = {}
   end)
 
+  it('keeps its match highlight across colorschemes and lets the user set it', function()
+    local function link()
+      return vim.api.nvim_get_hl(0, { name = 'PickerMatch' }).link
+    end
+    vim.cmd('highlight clear')
+    assert(link() == 'Special', 'lost by :highlight clear')
+
+    vim.api.nvim_set_hl(0, 'PickerMatch', { link = 'Search' })
+    package.loaded['kago.picker'] = nil
+    require('kago.picker')
+    package.loaded['kago.picker'] = picker
+    local kept = link()
+    vim.cmd('highlight clear')
+    assert(kept == 'Search', 'the user highlight was replaced')
+  end)
+
   it('disables autocomplete only in the prompt buffer', function()
     local home = vim.api.nvim_get_current_buf()
     vim.go.autocomplete = true

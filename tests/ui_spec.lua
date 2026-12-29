@@ -1,4 +1,5 @@
 -- vim.ui.input replacement and notification floats.
+local eq = require('mini.test').expect.equality
 local input = require('kago.input')
 local notify = require('kago.notify')
 
@@ -222,4 +223,10 @@ describe('input and notifications', function()
     notify_keeps_caller_opts
   )
   it('owns and restores notification title highlights', notify_owns_title_highlights)
+  it('keeps a notification title highlight the user sets', function()
+    vim.api.nvim_set_hl(0, 'KagoNotifyTitleError', { fg = 1 })
+    notify.setup()
+    eq(1, vim.api.nvim_get_hl(0, { name = 'KagoNotifyTitleError' }).fg)
+    vim.cmd('highlight clear')
+  end)
 end)
