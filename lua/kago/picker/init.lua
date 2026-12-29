@@ -86,9 +86,29 @@ local function refresh()
   update_preview()
 end
 
+-- Insert mode outlives the prompt that closes in it, and then ends in the window that comes next. That
+-- moves the cursor there one column left, so put it back.
+local function keep_cursor_on_insert_leave()
+  vim.api.nvim_create_autocmd('InsertLeavePre', {
+    once = true,
+    callback = function()
+      local cursor = vim.fn.getcurpos()
+      vim.api.nvim_create_autocmd('InsertLeave', {
+        once = true,
+        callback = function()
+          vim.fn.setpos('.', cursor)
+        end,
+      })
+    end,
+  })
+end
+
 function M.close()
   local origin = state.origin_win
   local on_cancel = state.on_cancel
+  if vim.api.nvim_get_current_win() == state.prompt_win and vim.fn.mode():find('^[iR]') then
+    keep_cursor_on_insert_leave()
+  end
   picker_state.cleanup(state)
   win.restore_cursor()
   if origin and vim.api.nvim_win_is_valid(origin) then
