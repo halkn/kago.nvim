@@ -219,9 +219,10 @@ vim.g.maplocalleader = ','
 require('kago.distro').setup()
 ```
 
-Set both leaders first: its mappings use them but it does not choose the keys. It takes no options,
-supports only the current stable Neovim, and changes without notice; use the modules above if you
-want something stable.
+Set both leaders first: its mappings use them but it does not choose the keys. To override a setting,
+set it after `setup()`, or for one filetype in your own `after/ftplugin/`. If a part fails, `setup()`
+reports it and goes on with the others. It takes no options, supports only the current stable Neovim,
+and changes without notice; use the modules above if you want something stable.
 
 ## Contributing
 
