@@ -210,7 +210,8 @@ require('kago.replace').setup({ mappings = { replace = 'R' } })
 ## Distribution
 
 `require('kago.distro').setup()` turns Neovim into the author's own setup. Unlike the modules, it
-sets options, global mappings and autocmds, loads its own filetype plugins, and enables LSP servers.
+sets options, global mappings, commands and autocmds, replaces `vim.ui.input`, `vim.ui.select` and
+`vim.notify`, loads its own filetype plugins, enables LSP servers, and installs other plugins.
 Nothing happens until it is called:
 
 ```lua
@@ -223,6 +224,12 @@ Set both leaders first: its mappings use them but it does not choose the keys. T
 set it after `setup()`, or for one filetype in your own `after/ftplugin/`. If a part fails, `setup()`
 reports it and goes on with the others. It takes no options, supports only the current stable Neovim,
 and changes without notice; use the modules above if you want something stable.
+
+Call it from `init.lua`, not later, so that the explorer can take the place of netrw. The
+[other plugins](lua/kago/distro/_internal/pack.lua) are installed with `vim.pack`, which needs `git`
+and asks first; the lockfile in your config pins their versions. nvim-treesitter then builds the
+[parsers](lua/kago/distro/_internal/plugins/treesitter.lua) that are missing, which needs the
+`tree-sitter` CLI, a C compiler, `curl` and `tar`.
 
 It enables the LSP servers in [`distro/lsp/`](distro/lsp) but does not install them. A missing server
 is skipped; for Python, Neovim reports it. Buffers are formatted on save where a server supports it,

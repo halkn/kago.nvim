@@ -1,2 +1,5 @@
+# Plugins that `mise run test-distro` installs
+.test-distro/
+
 # Claude Code worktrees (ephemeral agent checkouts)
 .claude/worktrees/

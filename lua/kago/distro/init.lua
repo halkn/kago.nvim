@@ -58,6 +58,13 @@ function M.setup()
   setup_part('keymaps')
   setup_part('autocmds')
   setup_part('lsp')
+  setup_part('pack')
+  setup_part('plugins.kanagawa')
+  setup_part('plugins.treesitter')
+  setup_part('plugins.dial')
+  setup_part('plugins.gitsigns')
+  setup_part('plugins.atlas')
+  setup_part('modules')
   M.status.done = true
 end
 

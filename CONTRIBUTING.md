@@ -36,15 +36,16 @@ and one `after_each` per block. mini.test would silently keep only the last of a
 
 For value comparisons, use `local eq = require('mini.test').expect.equality` and
 `eq(expected, actual)`. A custom failure message goes in a table:
-`eq(expected, actual, { fail_reason = 'message' })`. `tests/types/` declares the test APIs for static
-analysis, so the lint task does not read mini.test itself.
+`eq(expected, actual, { fail_reason = 'message' })`. `tests/types/` declares the APIs of mini.test and
+of the plugins of `kago.distro` for static analysis, so the lint task does not read them.
 
 `tests/boundaries_spec.lua` covers global integration ownership, and
 `tests/independence_spec.lua` checks that requiring a module does not load unrelated modules.
 
 `tests/distro_spec.lua` checks that installing the plugin does not start `kago.distro`. The
 distribution itself is tested in `distro/tests/`, in one Neovim that has called its `setup()`, and
-not by `mise run check`. Build keys from `vim.g.mapleader` there instead of spelling out a leader,
+not by `mise run check`. The first run downloads the latest version of its plugins into
+`.test-distro/`; delete that directory to update them. Build keys from `vim.g.mapleader` there instead of spelling out a leader,
 because users run the same tests against their own config. `:runtime` ignores a missing file, so
 check for it first:
 
@@ -57,7 +58,8 @@ nvim --headless -i NONE \
 ## CI and terminal tests
 
 CI runs `mise run check` with stable Neovim and `mise run test` with the minimum supported version,
-Neovim 0.13.0. `mise run test-distro` runs with stable Neovim only.
+Neovim 0.13.0. `mise run test-distro` runs with stable Neovim only, in its own
+workflow. That one is not a required check, and also runs every week to notice upstream changes.
 
 The terminal spec requires a PTY. `tests/pty_probe.lua` detects whether the local environment can
 spawn one; when it cannot, its cases are skipped. CI sets `KAGO_TEST_REQUIRE_PTY=1` so a
