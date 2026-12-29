@@ -13,6 +13,7 @@ mise trust
 mise install
 mise run check                        # formatting, static analysis and all tests
 mise run test tests/editing_spec.lua  # one spec
+mise run test-distro                  # tests of kago.distro
 mise run fmt                          # apply Lua formatting
 ```
 
@@ -41,10 +42,22 @@ analysis, so the lint task does not read mini.test itself.
 `tests/boundaries_spec.lua` covers global integration ownership, and
 `tests/independence_spec.lua` checks that requiring a module does not load unrelated modules.
 
+`tests/distro_spec.lua` checks that installing the plugin does not start `kago.distro`. The
+distribution itself is tested in `distro/tests/`, in one Neovim that has called its `setup()`, and
+not by `mise run check`. Build keys from `vim.g.mapleader` there instead of spelling out a leader,
+because users run the same tests against their own config. `:runtime` ignores a missing file, so
+check for it first:
+
+```sh
+nvim --headless -i NONE \
+  -c 'lua if #vim.api.nvim_get_runtime_file("distro/tests/run.lua", false) == 0 then vim.cmd("1cquit") end' \
+  -c 'runtime distro/tests/run.lua'
+```
+
 ## CI and terminal tests
 
 CI runs `mise run check` with stable Neovim and `mise run test` with the minimum supported version,
-Neovim 0.13.0.
+Neovim 0.13.0. `mise run test-distro` runs with stable Neovim only.
 
 The terminal spec requires a PTY. `tests/pty_probe.lua` detects whether the local environment can
 spawn one; when it cannot, its cases are skipped. CI sets `KAGO_TEST_REQUIRE_PTY=1` so a

@@ -22,6 +22,18 @@ jobs:
       # the suite stands on its own.
       - run: mise run check
 
+  # Not part of the required checks: the distribution follows the latest Neovim and plugins.
+  test-distro:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+      - uses: jdx/mise-action@v5
+      - run: mise run test-distro
+
   test-minimum-neovim:
     runs-on: ubuntu-latest
     steps:

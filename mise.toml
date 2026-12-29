@@ -38,6 +38,14 @@ export KAGO_TEST_MINI_TEST
 NVIM_LOG_FILE=/dev/null nvim --headless -n -i NONE \
   -u tests/minimal_init.lua -l tests/run.lua'''
 
+[tasks.test-distro]
+description = "Run the tests of kago.distro"
+run = '''
+KAGO_TEST_MINI_TEST="$(mise where http:mini.test)"
+export KAGO_TEST_MINI_TEST
+NVIM_LOG_FILE=/dev/null nvim --clean --headless -n -i NONE \
+  -u distro/tests/init.lua -c 'luafile distro/tests/run.lua''''
+
 [tasks.check]
 description = "Check formatting, run static analysis and run all tests"
 depends = ["fmt-check", "lint", "test"]
