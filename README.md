@@ -70,6 +70,11 @@ require('kago.explorer').open({ root = vim.fn.getcwd() })
 `explorer.close()` and `explorer.toggle()` control the sidebar. Navigation, filtering and preview
 keys work only inside its buffer.
 
+Keys for actions that Picker also has are the same as in its tree and prompt. In the sidebar, `<CR>`,
+`<C-v>` and `<C-x>` open a file in the editing window, a vertical split or a horizontal split, `/`
+and `i` edit the filter, and `<Esc>` and `q` close Explorer. While typing a filter, `<Esc>` returns
+to the results and `<C-c>` closes Explorer. To clear the filter, empty the input and press `<Esc>`.
+
 ### Picker
 
 ```lua

@@ -194,6 +194,10 @@ end
 
 function Filter:close_input()
   self.input_tick = self.input_tick + 1
+  if self.query == '' then
+    -- Leaving an empty input ends the search, so the next one must see the current files.
+    self.candidates = nil
+  end
   local win = self.input_win
   self.input_win, self.input_buf = nil, nil
   if win and vim.api.nvim_win_is_valid(win) then
@@ -212,7 +216,7 @@ function Filter:dispose()
 end
 
 ---@param parent integer
----@param actions { confirm: fun(), move: fun(delta: integer) }
+---@param actions { confirm: fun(split_cmd?: kago.explorer.Split), close: fun(), move: fun(delta: integer) }
 function Filter:open_input(parent, actions)
   if self.input_win and vim.api.nvim_win_is_valid(self.input_win) then
     vim.api.nvim_set_current_win(self.input_win)
@@ -250,20 +254,17 @@ function Filter:open_input(parent, actions)
       vim.api.nvim_set_current_win(parent)
     end
   end
-  vim.keymap.set(
-    { 'n', 'i' },
-    { '<Esc>', '<C-c>' },
-    finish,
-    { buf = buf, desc = 'Return to explorer results' }
-  )
-  vim.keymap.set({ 'n', 'i' }, '<CR>', function()
-    self:read_input()
-    if self.loading or self.error or (self.query ~= '' and self.count == 0) then
-      return
+  ---@param split_cmd kago.explorer.Split?
+  local function confirm(split_cmd)
+    return function()
+      self:read_input()
+      if self.loading or self.error or (self.query ~= '' and self.count == 0) then
+        return
+      end
+      finish()
+      actions.confirm(split_cmd)
     end
-    finish()
-    actions.confirm()
-  end, { buf = buf, desc = 'Open selected explorer result' })
+  end
   local function move(delta)
     return function()
       self:read_input()
@@ -272,18 +273,22 @@ function Filter:open_input(parent, actions)
       end
     end
   end
-  vim.keymap.set(
-    { 'n', 'i' },
-    { '<C-n>', '<C-j>', '<Down>' },
-    move(1),
-    { buf = buf, desc = 'Next explorer result' }
-  )
-  vim.keymap.set(
-    { 'n', 'i' },
-    { '<C-p>', '<C-k>', '<Up>' },
-    move(-1),
-    { buf = buf, desc = 'Previous explorer result' }
-  )
+  local function map(mode, lhs, rhs, desc)
+    vim.keymap.set(mode, lhs, rhs, { buf = buf, desc = desc })
+  end
+  map('i', '<Esc>', finish, 'Return to explorer results')
+  map('i', '<C-c>', actions.close, 'Close explorer')
+  map('n', { '<Esc>', '<C-c>' }, actions.close, 'Close explorer')
+  map({ 'n', 'i' }, '<CR>', confirm(), 'Open selected explorer result')
+  map('i', '<C-v>', confirm('vsplit'), 'Open selected explorer result in a vertical split')
+  map('i', '<C-x>', confirm('split'), 'Open selected explorer result in a horizontal split')
+  map({ 'n', 'i' }, { '<C-n>', '<C-j>', '<Down>' }, move(1), 'Next explorer result')
+  map({ 'n', 'i' }, { '<C-p>', '<C-k>', '<Up>' }, move(-1), 'Previous explorer result')
+  map('i', '<C-b>', '<Left>')
+  map('i', '<C-f>', '<Right>')
+  map('i', '<C-a>', '<Home>')
+  map('i', '<C-e>', '<End>')
+  map('i', '<C-h>', '<BS>')
   vim.api.nvim_create_autocmd({ 'TextChangedI', 'TextChanged' }, {
     buf = buf,
     callback = function()

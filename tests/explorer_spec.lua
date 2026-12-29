@@ -145,4 +145,67 @@ describe('explorer', function()
     explorer.toggle()
     eq('', vim.api.nvim_get_option_value('buftype', { buf = 0 }))
   end)
+
+  it('expands with l without collapsing, while <CR> toggles', function()
+    explorer.open({ root = root })
+    select('dir')
+    feed('l')
+    assert(find('empty'))
+    feed('l')
+    assert(find('empty'), 'l should keep an expanded directory open')
+    feed('<CR>')
+    assert(not find('empty'), '<CR> should collapse an expanded directory')
+  end)
+
+  it('closes with <Esc> and q', function()
+    for _, key in ipairs({ '<Esc>', 'q' }) do
+      explorer.open({ root = root })
+      local sidebar = vim.api.nvim_get_current_win()
+      feed(key)
+      assert(not vim.api.nvim_win_is_valid(sidebar), key .. ' should close the explorer')
+    end
+  end)
+
+  it('opens files in splits of the editing window', function()
+    vim.o.columns = 120
+    for _, key in ipairs({ '<C-v>', '<C-x>' }) do
+      vim.cmd.edit(root .. '/z.txt')
+      local target = vim.api.nvim_get_current_win()
+      explorer.open({ root = root })
+      local sidebar = vim.api.nvim_get_current_win()
+
+      select('dir')
+      feed(key)
+      eq(sidebar, vim.api.nvim_get_current_win())
+      eq(2, #vim.api.nvim_tabpage_list_wins(0))
+
+      -- The target already shows this file, and must still be split.
+      select('z.txt')
+      feed(key)
+      eq(root .. '/z.txt', vim.api.nvim_buf_get_name(0))
+      eq(32, vim.api.nvim_win_get_width(sidebar))
+      local opened = { 'leaf', vim.api.nvim_get_current_win() }
+      local editing = key == '<C-v>' and { opened, { 'leaf', target } }
+        or { { 'col', { opened, { 'leaf', target } } } }
+      eq({ 'row', { { 'leaf', sidebar }, unpack(editing) } }, vim.fn.winlayout())
+      explorer.close()
+      vim.cmd('silent! only!')
+    end
+  end)
+
+  it('opens a single window for a split without an editing window', function()
+    for _, key in ipairs({ '<C-v>', '<C-x>' }) do
+      explorer.open({ root = root })
+      local sidebar = vim.api.nvim_get_current_win()
+      vim.cmd.only()
+      select('z.txt')
+      feed(key)
+      eq(root .. '/z.txt', vim.api.nvim_buf_get_name(0))
+      eq(
+        { 'row', { { 'leaf', sidebar }, { 'leaf', vim.api.nvim_get_current_win() } } },
+        vim.fn.winlayout()
+      )
+      explorer.close()
+    end
+  end)
 end)
