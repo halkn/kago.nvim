@@ -21,7 +21,8 @@ end
 
 -- `distro/` holds the runtime files. It stays off 'runtimepath' until setup() so that installing the
 -- plugin alone does not load them. Like :packadd, this puts them between the user's config directory
--- and its after/, so that the user's own runtime files win in both.
+-- and its after/, so that the user's after/ files win. For lsp/<name>.lua the later file wins as well,
+-- so a user overrides a server in after/lsp/ or with vim.lsp.config(), not in lsp/.
 local function add_runtime_files()
   local source = vim.fs.abspath(assert(debug.getinfo(1, 'S')).source:sub(2))
   local distro = vim.fs.normalize(vim.fs.joinpath(vim.fs.dirname(source), '../../../distro'))
