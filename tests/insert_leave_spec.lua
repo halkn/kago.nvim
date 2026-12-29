@@ -160,6 +160,43 @@ describe('closing a prompt in Insert mode', function()
       returns_to(press('<CR>'), { 2, 0 })
     end)
 
+    it('lets on_choice open an input', function()
+      for keys, choice in pairs({ ['<CR>'] = 'a', ['<Esc>'] = 'nil', ['<C-c>'] = 'nil' }) do
+        open([[
+          require('kago.picker').ui_select({ 'a' }, {}, function(choice)
+            require('kago.input').input({}, function(value)
+              _G.calls = { tostring(choice), value }
+            end)
+          end)
+        ]])
+        eq('i', press(keys).mode)
+        local state = press('new<CR>')
+        returns_to(state, { 1, 5 })
+        eq({ choice, 'new' }, state.calls)
+      end
+    end)
+
+    it('lets on_choice open another ui_select', function()
+      open([[
+        local select = require('kago.picker').ui_select
+        select({ 'a' }, {}, function(first)
+          select({ 'b' }, {}, function(second)
+            _G.calls = { first, second }
+          end)
+        end)
+      ]])
+      eq('i', press('<CR>').mode)
+      local state = press('<CR>')
+      returns_to(state, { 1, 5 })
+      eq({ 'a', 'b' }, state.calls)
+    end)
+
+    it('lets on_choice start Insert mode', function()
+      open([[require('kago.picker').ui_select({ 'a' }, {}, function() vim.cmd.startinsert() end)]])
+      press('<CR>')
+      eq('abcdeXfghij', press('X').line)
+    end)
+
     it('does not affect later uses of Insert mode', function()
       open([[require('kago.picker').buffers()]])
       press('<Esc>')

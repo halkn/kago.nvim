@@ -433,23 +433,36 @@ local function set_prompt_keymaps()
   vim.keymap.set('i', { '<C-p>', '<C-k>', '<Up>' }, function()
     move_cursor(-1)
   end, opts)
-  vim.keymap.set('i', '<CR>', function()
-    accept()
-  end, opts)
-  vim.keymap.set('i', '<C-v>', function()
+
+  -- End Insert mode before the action: a callback that runs while it is still ending can neither start
+  -- it again nor open another prompt in it.
+  ---@param lhs string
+  ---@param name string
+  ---@param action fun()
+  local function map_leave(lhs, name, action)
+    local plug = '<Plug>(kago-picker-' .. name .. ')'
+    vim.keymap.set('n', plug, action, opts)
+    vim.keymap.set('i', lhs, function()
+      -- Each call inserts before pending typeahead, so <C-\><C-n> runs first. It must not be remapped.
+      vim.api.nvim_feedkeys(vim.keycode(plug), 'im', false)
+      vim.api.nvim_feedkeys(vim.keycode('<C-\\><C-n>'), 'in', false)
+    end, opts)
+  end
+  map_leave('<CR>', 'accept', accept)
+  map_leave('<C-v>', 'vsplit', function()
     accept('vsplit')
-  end, opts)
-  vim.keymap.set('i', '<C-x>', function()
+  end)
+  map_leave('<C-x>', 'split', function()
     accept('split')
-  end, opts)
-  vim.keymap.set('i', '<Esc>', function()
+  end)
+  map_leave('<Esc>', 'escape', function()
     if state.on_esc then
       state.on_esc()
     else
       M.close()
     end
-  end, opts)
-  vim.keymap.set('i', '<C-c>', M.close, opts)
+  end)
+  map_leave('<C-c>', 'close', M.close)
   vim.keymap.set('n', { '<Esc>', '<C-c>' }, M.close, opts)
   vim.keymap.set('i', '<C-b>', '<Left>', opts)
   vim.keymap.set('i', '<C-f>', '<Right>', opts)
