@@ -86,9 +86,12 @@ local function refresh()
   update_preview()
 end
 
--- Insert mode outlives the prompt that closes in it, and then ends in the window that comes next. That
--- moves the cursor there one column left, so put it back.
-local function keep_cursor_on_insert_leave()
+-- Insert mode outlives a prompt that is left or closed in it, and then ends in the window that comes
+-- next. That moves the cursor there one column left, so put it back.
+local function keep_cursor_after_prompt()
+  if vim.api.nvim_get_current_win() ~= state.prompt_win or not vim.fn.mode():find('^[iR]') then
+    return
+  end
   vim.api.nvim_create_autocmd('InsertLeavePre', {
     once = true,
     callback = function()
@@ -106,9 +109,7 @@ end
 function M.close()
   local origin = state.origin_win
   local on_cancel = state.on_cancel
-  if vim.api.nvim_get_current_win() == state.prompt_win and vim.fn.mode():find('^[iR]') then
-    keep_cursor_on_insert_leave()
-  end
+  keep_cursor_after_prompt()
   picker_state.cleanup(state)
   win.restore_cursor()
   if origin and vim.api.nvim_win_is_valid(origin) then
@@ -327,6 +328,12 @@ end
 local function on_query_change()
   local source = state.source_def
   local query = ui.get_query(state)
+  -- Leaving Insert mode reports the last edit again as TextChanged. Handling it twice would reset the
+  -- selection.
+  if query == state.query then
+    return
+  end
+  state.query = query
   if source and source.search then
     run_search(source.search, query)
   elseif source and source.on_query_change then
@@ -351,6 +358,7 @@ end
 local function start_source(source, opts)
   picker_state.discard_items_and_loads(state)
   state.source_def = source
+  state.query = ''
   state.source_opts = {}
   state.on_esc = nil
   state.on_cursor_moved = nil
@@ -402,6 +410,7 @@ local function setup_autocmds()
   vim.api.nvim_create_autocmd('WinLeave', {
     group = state.augroup,
     callback = function()
+      keep_cursor_after_prompt()
       vim.schedule(function()
         local current = vim.api.nvim_get_current_win()
         if
@@ -433,23 +442,36 @@ local function set_prompt_keymaps()
   vim.keymap.set('i', { '<C-p>', '<C-k>', '<Up>' }, function()
     move_cursor(-1)
   end, opts)
-  vim.keymap.set('i', '<CR>', function()
-    accept()
-  end, opts)
-  vim.keymap.set('i', '<C-v>', function()
+
+  -- End Insert mode before the action: a callback that runs while it is still ending can neither start
+  -- it again nor open another prompt in it.
+  ---@param lhs string
+  ---@param name string
+  ---@param action fun()
+  local function map_leave(lhs, name, action)
+    local plug = '<Plug>(kago-picker-' .. name .. ')'
+    vim.keymap.set('n', plug, action, opts)
+    vim.keymap.set('i', lhs, function()
+      -- Each call inserts before pending typeahead, so <C-\><C-n> runs first. It must not be remapped.
+      vim.api.nvim_feedkeys(vim.keycode(plug), 'im', false)
+      vim.api.nvim_feedkeys(vim.keycode('<C-\\><C-n>'), 'in', false)
+    end, opts)
+  end
+  map_leave('<CR>', 'accept', accept)
+  map_leave('<C-v>', 'vsplit', function()
     accept('vsplit')
-  end, opts)
-  vim.keymap.set('i', '<C-x>', function()
+  end)
+  map_leave('<C-x>', 'split', function()
     accept('split')
-  end, opts)
-  vim.keymap.set('i', '<Esc>', function()
+  end)
+  map_leave('<Esc>', 'escape', function()
     if state.on_esc then
       state.on_esc()
     else
       M.close()
     end
-  end, opts)
-  vim.keymap.set('i', '<C-c>', M.close, opts)
+  end)
+  map_leave('<C-c>', 'close', M.close)
   vim.keymap.set('n', { '<Esc>', '<C-c>' }, M.close, opts)
   vim.keymap.set('i', '<C-b>', '<Left>', opts)
   vim.keymap.set('i', '<C-f>', '<Right>', opts)

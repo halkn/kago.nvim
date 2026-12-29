@@ -1,6 +1,40 @@
 -- vim.ui.input in a floating window.
 local M = {}
 
+-- Ends Insert mode and then calls done. stopinsert takes effect only after the caller has returned and
+-- moves the cursor one column left, so put it back.
+---@param done fun()
+local function leave_insert(done)
+  if not vim.fn.mode():find('^[iR]') then
+    vim.cmd.stopinsert()
+    done()
+    return
+  end
+  vim.api.nvim_create_autocmd('InsertLeavePre', {
+    once = true,
+    callback = function()
+      local cursor = vim.fn.getcurpos()
+      vim.api.nvim_create_autocmd('InsertLeave', {
+        once = true,
+        callback = function()
+          vim.fn.setpos('.', cursor)
+          vim.schedule(done)
+        end,
+      })
+    end,
+  })
+  vim.cmd.stopinsert()
+end
+
+-- Whether Insert mode in the current window was carried over from the prompt that was just left. A window
+-- opened since then may be another prompt, and terminal and prompt buffers control the mode themselves.
+---@param windows integer[] The windows that existed when the prompt opened
+---@return boolean
+local function carried_insert(windows)
+  return vim.list_contains(windows, vim.api.nvim_get_current_win())
+    and not vim.list_contains({ 'prompt', 'terminal' }, vim.bo.buftype)
+end
+
 function M.input(opts, on_confirm)
   opts = opts or {}
   on_confirm = on_confirm or function() end
@@ -31,6 +65,7 @@ function M.input(opts, on_confirm)
     title_pos = 'center',
   })
   vim.wo[win].wrap = false
+  local windows = vim.api.nvim_list_wins()
 
   vim.api.nvim_win_set_cursor(win, { 1, #default })
 
@@ -55,24 +90,31 @@ function M.input(opts, on_confirm)
     on_confirm(value)
   end
 
-  vim.api.nvim_create_autocmd({ 'WinLeave', 'BufLeave' }, {
-    buf = buf,
-    once = true,
-    callback = function()
-      vim.schedule(function()
-        finish(nil)
-      end)
-    end,
-  })
-
-  local map_opts = { silent = true, buf = buf }
-
   local function confirm()
     finish(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or '')
   end
   local function cancel()
     finish(nil)
   end
+
+  vim.api.nvim_create_autocmd({ 'WinLeave', 'BufLeave' }, {
+    buf = buf,
+    once = true,
+    callback = function()
+      vim.schedule(function()
+        if finished then
+          return
+        end
+        if not keep_insert and carried_insert(windows) then
+          leave_insert(cancel)
+        else
+          cancel()
+        end
+      end)
+    end,
+  })
+
+  local map_opts = { silent = true, buf = buf }
 
   -- Leave Insert mode while the input is still current: ending it later would move the cursor of the
   -- caller's window, and on_confirm could not start Insert mode for itself.
