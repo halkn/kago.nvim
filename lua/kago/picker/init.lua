@@ -328,6 +328,12 @@ end
 local function on_query_change()
   local source = state.source_def
   local query = ui.get_query(state)
+  -- Leaving Insert mode reports the last edit again as TextChanged. Handling it twice would reset the
+  -- selection.
+  if query == state.query then
+    return
+  end
+  state.query = query
   if source and source.search then
     run_search(source.search, query)
   elseif source and source.on_query_change then
@@ -352,6 +358,7 @@ end
 local function start_source(source, opts)
   picker_state.discard_items_and_loads(state)
   state.source_def = source
+  state.query = ''
   state.source_opts = {}
   state.on_esc = nil
   state.on_cursor_moved = nil

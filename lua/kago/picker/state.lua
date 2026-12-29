@@ -11,6 +11,7 @@ local M = {}
 ---@field all_items kago.picker.Item[]
 ---@field filtered kago.picker.Item[]
 ---@field cursor_idx integer
+---@field query string The query that the last change was handled for
 ---@field use_preview boolean
 ---@field async_job kago.picker.Job?
 ---@field debounce_timer uv.uv_timer_t?
@@ -33,6 +34,7 @@ function M.new()
     all_items = {},
     filtered = {},
     cursor_idx = 1,
+    query = '',
     use_preview = false,
     source_opts = {},
     generation = 0,

@@ -202,6 +202,44 @@ describe('closing a prompt in Insert mode', function()
       end
     end)
 
+    it('acts on the item the cursor was moved to', function()
+      for choice, keys in pairs({ a3 = { '<C-n>', '<C-n>' }, a2 = { 'a', '<C-n>' }, b1 = { 'b' } }) do
+        open([[
+          require('kago.picker').ui_select({ 'a1', 'a2', 'a3', 'b1' }, {}, function(item)
+            _G.calls = { item }
+          end)
+        ]])
+        for _, key in ipairs(keys) do
+          press(key)
+        end
+        eq({ choice }, press('<CR>').calls)
+      end
+      for _, keys in ipairs({ '<C-v>', '<C-x>' }) do
+        open([[require('kago.picker').buf_lines()]])
+        press('<C-n>')
+        eq({ 2, 0 }, press(keys).cursor)
+        lua([[vim.cmd('only'); vim.api.nvim_win_set_cursor(0, { 1, 5 })]])
+      end
+    end)
+
+    it('keeps the selected row when <Esc> returns to the tree', function()
+      vim.fn.writefile({}, dir .. '/file2')
+      vim.fn.writefile({}, dir .. '/file3')
+      lua('vim.cmd.cd(...)', dir)
+      lua([[require('kago.picker').open('tree')]])
+      wait(function()
+        return lua([[return vim.api.nvim_buf_line_count(0) == 3]])
+      end, 'the tree was not loaded')
+      vim.rpcrequest(child, 'nvim_input', '/')
+      wait(function()
+        return mode() == 'i'
+      end, 'the prompt was not focused')
+      press('<C-n><C-n>')
+      local state = press('<Esc>')
+      eq({ 3, 0 }, state.cursor)
+      assert(state.line:find('file3', 1, true), 'the selection moved to another file')
+    end)
+
     it('lets on_choice open an input', function()
       for keys, choice in pairs({ ['<CR>'] = 'a', ['<Esc>'] = 'nil', ['<C-c>'] = 'nil' }) do
         open([[
