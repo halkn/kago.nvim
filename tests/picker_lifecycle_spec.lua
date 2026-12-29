@@ -370,6 +370,103 @@ describe('picker source lifecycle', function()
     hides('Loading')
   end)
 
+  describe('on a directory in the tree', function()
+    local cwd = assert(vim.uv.cwd())
+    ---@type string
+    local dir
+
+    before_each(function()
+      dir = vim.fn.tempname()
+      local files = { 'bar/x1', 'bar/y1', 'foo/sub/x1', 'foo/y1' }
+      for _, file in ipairs(files) do
+        vim.fn.mkdir(vim.fs.dirname(dir .. '/' .. file), 'p')
+        vim.fn.writefile({}, dir .. '/' .. file)
+      end
+      vim.cmd.cd(dir)
+      picker.open('tree')
+      finish(pending[1], 0, table.concat(files, '\n') .. '\n')
+    end)
+
+    after_each(function()
+      picker.close()
+      vim.cmd.cd(cwd)
+      vim.fn.delete(dir, 'rf')
+    end)
+
+    ---@param keys string
+    local function press(keys)
+      vim.api.nvim_feedkeys(vim.keycode(keys), 'x', false)
+    end
+
+    ---@param name string
+    local function select(name)
+      for row, line in ipairs(lines()) do
+        if line:match('%S+$') == name then
+          press(row .. 'G')
+          vim.api.nvim_exec_autocmds('CursorMoved', { buf = buffer_with_filetype('picker_list') })
+          return
+        end
+      end
+      error('missing row: ' .. name)
+    end
+
+    ---@param prompt string
+    ---@param names string[]
+    ---@param selected string
+    local function expect_state(prompt, names, selected)
+      local list = buffer_with_filetype('picker_list')
+      local shown = vim.tbl_map(function(line)
+        return line:match('%S+$')
+      end, lines())
+      local prompt_buf = buffer_with_filetype('picker_prompt')
+      eq({ prompt = { '> ' .. prompt }, names = names, selected = selected }, {
+        prompt = vim.api.nvim_buf_get_lines(prompt_buf, 0, -1, false),
+        names = shown,
+        selected = shown[vim.api.nvim_win_get_cursor(vim.fn.bufwinid(list))[1]],
+      })
+    end
+
+    for _, key in ipairs({ 'l', '<CR>' }) do
+      it('clears the query and opens the directory with ' .. key, function()
+        query('foo')
+        select('foo')
+        press(key)
+        expect_state('', { 'bar', 'foo', 'sub', 'y1' }, 'foo')
+        shows(' 4/4 ')
+        query('foo')
+        expect_state('foo', { 'foo', 'sub', 'x1', 'y1' }, 'x1')
+      end)
+
+      it('opens the parents of a filtered directory with ' .. key, function()
+        query('foo')
+        select('sub')
+        press(key)
+        expect_state('', { 'bar', 'foo', 'sub', 'x1', 'y1' }, 'sub')
+      end)
+    end
+
+    it('keeps the query and moves to the parent with h', function()
+      select('foo')
+      press('l')
+      query('foo')
+      select('sub')
+      press('h')
+      expect_state('foo', { 'foo', 'sub', 'x1', 'y1' }, 'foo')
+      press('h')
+      expect_state('foo', { 'foo', 'sub', 'x1', 'y1' }, 'foo')
+    end)
+
+    it('opens and closes the directory in place without a query', function()
+      for open, close in pairs({ l = 'h', ['<CR>'] = '<CR>' }) do
+        select('foo')
+        press(open)
+        expect_state('', { 'bar', 'foo', 'sub', 'y1' }, 'foo')
+        press(close)
+        expect_state('', { 'bar', 'foo' }, 'foo')
+      end
+    end)
+  end)
+
   it('shows a tree error next to the directories and for a query', function()
     picker.open('tree')
     finish(pending[1], 2, '', 'rg: tree failure')
