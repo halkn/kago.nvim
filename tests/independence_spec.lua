@@ -5,6 +5,7 @@ local modules = {
   'picker',
   'input',
   'notify',
+  'statusline',
   'terminal',
   'yankring',
   'surround',

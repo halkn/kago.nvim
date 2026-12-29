@@ -3,6 +3,7 @@ local eq = require('mini.test').expect.equality
 local original_input = vim.ui.input
 local original_notify = vim.notify
 local original_select = vim.ui.select
+local original_statusline = vim.o.statusline
 
 -- nvim_get_keymap reports global mappings per mode. Buffer-local mappings owned by a
 -- module's own UI never enter these snapshots.
@@ -75,6 +76,7 @@ local notify = require('kago.notify')
 local picker = require('kago.picker')
 local explorer = require('kago.explorer')
 local replace = require('kago.replace')
+local statusline = require('kago.statusline')
 local surround = require('kago.surround')
 local terminal = require('kago.terminal')
 local yankring = require('kago.yankring')
@@ -92,6 +94,7 @@ local function setup_all()
   picker.setup()
   explorer.setup()
   replace.setup()
+  statusline.setup()
   surround.setup()
   terminal.setup()
   yankring.setup()
@@ -130,6 +133,7 @@ describe('integration boundaries', function()
     assert(rawequal(vim.ui.input, original_input))
     assert(rawequal(vim.ui.select, original_select))
     assert(rawequal(vim.notify, original_notify))
+    eq(original_statusline, vim.o.statusline)
     for _, lhs in ipairs({ 'sa', 'sd', 'sr', 'R', 'p', 'P', 'gp', 'gP', '<C-p>', '<C-n>' }) do
       assert(vim.fn.maparg(lhs, 'n') == '', 'unexpected normal mapping: ' .. lhs)
     end

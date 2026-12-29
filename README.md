@@ -38,9 +38,9 @@ omits icons when neither is available.
 There is no top-level `require('kago').setup()`. Each module can be required and configured without
 loading or setting up unrelated `kago.*` modules.
 
-Modules do not replace `vim.ui.input`, `vim.ui.select` or `vim.notify`, and they do not create user
-commands. Loading a module or calling `setup()` without `mappings` does not add global mappings.
-Modules do not define global Lua variables.
+Modules do not replace `vim.ui.input`, `vim.ui.select` or `vim.notify`, do not set `'statusline'`,
+and do not create user commands. Loading a module or calling `setup()` without `mappings` does not
+add global mappings. Modules do not define global Lua variables.
 Editing modules install only mappings supplied through `setup({ mappings = ... })`. Modules own the
 buffer-local mappings and autocmds needed for their own UI.
 
@@ -52,6 +52,7 @@ buffer-local mappings and autocmds needed for their own UI.
 | [`kago.picker`](#picker) | Floating fuzzy picker over files, buffers, grep, buffer lines, tree and git |
 | [`kago.input`](#input) | `vim.ui.input` compatible floating prompt |
 | [`kago.notify`](#notify) | `vim.notify` compatible floating notifications with history |
+| [`kago.statusline`](#statusline) | Statusline with mode, file, diagnostics, LSP and progress |
 | [`kago.terminal`](#terminal) | Floating terminal toggle |
 | [`kago.yankring`](#yankring) | Yank ring with paste cycling |
 | [`kago.surround`](#surround) | Add / delete / replace surrounding brackets and quotes |
@@ -127,6 +128,17 @@ vim.api.nvim_create_user_command('NotifyHistory', notify.show_history, {
   desc = 'Show notification history',
 })
 ```
+
+### Statusline
+
+```lua
+require('kago.statusline').setup()
+vim.o.statusline = "%!v:lua.require'kago.statusline'.render()"
+```
+
+`setup()` takes no options. It defines the highlight groups and redraws the statusline when what it
+shows changes. Diagnostic icons come from `signs.text` in `vim.diagnostic.config()`. Override the
+`KagoStatusline*` highlight groups to change the colors.
 
 ### Terminal
 
