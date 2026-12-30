@@ -28,13 +28,8 @@ function M.setup(opts)
       vim.o.operatorfunc = M.op
       return 'g@'
     end, { expr = true })
-    vim.keymap.set('x', mappings.replace, function()
-      local reg = vim.v.register ~= '' and vim.v.register or '"'
-      local saved, saved_type = vim.fn.getreg(reg, 1, true), vim.fn.getregtype(reg)
-      vim.cmd('normal! "_d')
-      vim.fn.setreg(reg, saved, saved_type)
-      vim.cmd('normal! P')
-    end)
+    -- |v_P| takes the register typed before it and leaves the unnamed one as it was.
+    vim.keymap.set('x', mappings.replace, 'P')
   end
 end
 
