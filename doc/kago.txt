@@ -1,0 +1,397 @@
+*kago.txt*	Independent Neovim modules for browsing, editing and UI
+
+                                                                   *kago.nvim*
+Contents ~
+
+    Overview                       |kago-overview|
+    Requirements                   |kago-requirements|
+    What you can rely on           |kago-contract|
+    Explorer                       |kago-explorer|
+    Picker                         |kago-picker|
+    Input                          |kago-input|
+    Notify                         |kago-notify|
+    Statusline                     |kago-statusline|
+    Terminal                       |kago-terminal|
+    Yankring                       |kago-yankring|
+    Surround                       |kago-surround|
+    Pairs                          |kago-pairs|
+    Replace                        |kago-replace|
+
+The modules also come assembled into a complete setup, which has its own
+manual: |kago-distro.txt|.
+
+==============================================================================
+Overview                                                       *kago-overview*
+
+kago.nvim is a set of modules named `kago.<module>`. Each one can be required
+and set up without the others, and there is no `require('kago').setup()`.
+Installing the plugin does nothing by itself: >lua
+
+    vim.pack.add({ { src = 'https://github.com/halkn/kago.nvim' } })
+
+    local explorer = require('kago.explorer')
+    explorer.setup()
+    vim.keymap.set('n', '<Leader>e', explorer.toggle)
+<
+==============================================================================
+Requirements                                               *kago-requirements*
+
+Neovim 0.13 or newer. These executables are needed only by the features that
+use them:
+
+    `git`    git status in Explorer, the `git` source of Picker
+    `rg`     the `files`, `grep` and `tree` sources of Picker
+    `fd`     the path filter of Explorer
+
+Icons are optional. Explorer uses nvim-web-devicons when it is installed.
+Picker uses mini.icons, or else nvim-web-devicons.
+
+==============================================================================
+What you can rely on                                           *kago-contract*
+
+This manual is the boundary between kago.nvim and your config.
+
+Promised ~
+
+- The modules, functions, options, highlight groups and filetypes that this
+  manual names.
+- A module does not touch what is yours. It does not replace |vim.ui.input()|,
+  |vim.ui.select()| or |vim.notify()|, does not set 'statusline', and creates
+  no user commands and no global variables. It adds global mappings only for
+  the keys you pass in `mappings`. The mappings and autocommands that its own
+  windows need are its own business.
+- Highlight groups are defined with `default`, so yours win. A colorscheme
+  clears the groups you have set, so set them again in a |ColorScheme|
+  autocommand.
+
+Not promised ~
+
+- Default values of options, and the look of the windows.
+- Anything this manual does not name, such as the other files under
+  `lua/kago/`, the `config` field of a module, and everything whose name
+  contains `_internal`.
+
+Changes ~
+
+There are no numbered releases. The version you use is the commit in the
+|vim.pack-lockfile| of your config. A commit that breaks a promise has a "!"
+before the colon of its subject, such as "feat!: ...". |vim.pack.update()|
+shows the subjects before it applies an update.
+
+The `kago.distro` module makes its own promises: |kago-distro-contract|.
+
+==============================================================================
+Explorer                                                       *kago-explorer*
+
+A sidebar for the file system with a filter, git status and a preview. Each
+tabpage has its own. >lua
+
+    require('kago.explorer').setup()
+    vim.keymap.set('n', '<Leader>e', require('kago.explorer').toggle)
+<
+                                                       *kago.explorer.setup()*
+setup()         Keeps the sidebar up to date. Takes no options.
+
+                                                        *kago.explorer.open()*
+open({opts})    Opens the sidebar, or moves to it. {opts} is optional and has
+                one field, `root`: the directory to show. The default is the
+                current working directory the first time, and after that the
+                directory shown last.
+
+                                                       *kago.explorer.close()*
+close()         Closes the sidebar of the current tabpage.
+
+                                                      *kago.explorer.toggle()*
+toggle()        Opens or closes the sidebar.
+
+Keys in the sidebar ~
+
+    <CR>            open the file in the editing window, or toggle the
+                    directory
+    <C-v>  <C-x>    open the file in a vertical or horizontal split
+    l               open the file or expand the directory
+    h               collapse the directory or go to its parent
+    <BS>            show the parent of the root
+    .               make the directory the root
+    H               show or hide hidden files
+    u               refresh
+    P               turn the preview on or off
+    <C-d>  <C-u>    scroll the preview, or else the sidebar
+    /  i            edit the filter
+    <Esc>  q        close
+
+While typing a filter, <C-n>, <C-j> and <Down> go to the next result, <C-p>,
+<C-k> and <Up> to the previous one, and <CR>, <C-v> and <C-x> open it. <Esc>
+returns to the results and <C-c> closes Explorer. To clear the filter, empty
+the input and press <Esc>. The filter ignores case unless it contains an
+uppercase letter.
+
+Filetypes: `kago-explorer`, `kago-explorer-filter`, `kago-explorer-preview`.
+
+==============================================================================
+Picker                                                           *kago-picker*
+
+A floating fuzzy picker. >lua
+
+    local picker = require('kago.picker')
+    picker.setup({ height_ratio = 0.8, width_ratio = 0.9 })
+    vim.keymap.set('n', '<Leader>f', picker.files)
+    vim.ui.select = picker.ui_select
+<
+                                                         *kago.picker.setup()*
+setup({opts})   Changes the options given in {opts}. All are optional:
+
+                `debounce_ms`     (150) delay before `grep` runs, in ms
+                `height_ratio`    (0.8) height as a part of the screen
+                `width_ratio`     (0.9) width as a part of the screen
+                `exclude_globs`   globs for `rg` that `files` and `grep` skip,
+                                such as `{ '!*.png' }`. A list replaces the
+                                default one, which has common binary files.
+                                `.git` is always skipped. `tree` skips both
+                                only while there is a query.
+
+                                                          *kago.picker.open()*
+open({name})    Opens a source by its name. Each source except `tree` also has
+                a function of the same name, such as `picker.files()`:
+
+                `files`           files below the current directory, with the
+                                hidden ones
+                `buffers`         listed buffers
+                `grep`            lines that match the query, with the hidden
+                                files. Ignores case unless the query contains
+                                an uppercase letter.
+                `buf_lines`       lines of the current buffer
+                `git`             changed files
+                `tree`            files as a tree
+
+                                                         *kago.picker.close()*
+close()         Closes the picker.
+
+                                                     *kago.picker.ui_select()*
+ui_select({items}, {opts}, {on_choice})
+                A replacement for |vim.ui.select()|.
+
+Keys ~
+
+    <CR>            open
+    <C-v>  <C-x>    open in a vertical or horizontal split
+    <C-n>  <C-j>  <Down>    next item
+    <C-p>  <C-k>  <Up>      previous item
+    <Esc>  <C-c>    close. In the prompt of `tree`, <Esc> goes to the list.
+    <C-i>           `files`: also show ignored files
+                    `git`: compare with the main branch instead of HEAD
+    <C-t>           switch between `files` and `tree`
+
+In the list of `tree`, `l` opens and `h` closes a directory, <CR> does either,
+`/` and `i` go to the prompt, and `q` and <Esc> close the picker.
+
+The border of the list shows the number of matches and the total, or for
+`grep` only the number of results. Errors from `rg` and `git` appear in the
+list, or below the prompt when there are items to show.
+
+Highlight groups:  *hl-PickerMatch* *hl-KagoPickerStatus* *hl-KagoPickerError*
+    PickerMatch           the matched characters
+    KagoPickerStatus      "Loading..." and "No matches"
+    KagoPickerError       errors
+
+Filetypes: `picker_prompt`, `picker_list`.
+
+==============================================================================
+Input                                                             *kago-input*
+
+                                                          *kago.input.input()*
+input({opts}, {on_confirm})
+                A replacement for |vim.ui.input()| in a floating window. Uses
+                `prompt` and `default` of {opts}. Needs no setup. >lua
+
+    vim.ui.input = require('kago.input').input
+<
+<CR> confirms. <Esc>, <C-c> and leaving the window cancel.
+
+==============================================================================
+Notify                                                           *kago-notify*
+
+Floating notifications with a history. >lua
+
+    local notify = require('kago.notify')
+    notify.setup({ display_ms = 3000 })
+    vim.notify = notify.notify
+    vim.api.nvim_create_user_command('NotifyHistory', notify.show_history, {})
+<
+                                                         *kago.notify.setup()*
+setup({opts})   Changes the options given in {opts}. All are optional:
+
+                `display_ms`        (3000) time on screen, in ms
+                `max_history`       (50) number of notifications to remember
+                `max_width_ratio`   (0.4) widest, as a part of the screen
+                `min_width`         (30) narrowest, in columns
+
+                                                        *kago.notify.notify()*
+notify({msg}, {level}, {opts})
+                A replacement for |vim.notify()|. Returns the id of the
+                notification. These fields of {opts} are used:
+
+                `title`     text in the border
+                `id`        replaces the notification that has this id
+                `timeout`   time on screen in ms. `false` or 0 keeps it.
+
+                                                  *kago.notify.show_history()*
+show_history()  Lists the notifications, newest first. `q` closes the list.
+
+Highlight groups:                                    *hl-KagoNotifyTitleError*
+    KagoNotifyTitleError, KagoNotifyTitleWarn, KagoNotifyTitleInfo,
+    KagoNotifyTitleDebug, KagoNotifyTitleTrace
+
+==============================================================================
+Statusline                                                   *kago-statusline*
+
+Shows the mode, file, diagnostics, progress, filetype with its LSP clients,
+encoding, file format and position. >lua
+
+    require('kago.statusline').setup()
+    vim.o.statusline = "%!v:lua.require'kago.statusline'.render()"
+<
+                                                     *kago.statusline.setup()*
+setup()         Defines the highlight groups and redraws the statusline when
+                what it shows changes. Takes no options.
+
+                                                    *kago.statusline.render()*
+render()        Returns the value for 'statusline'.
+
+The icons of the diagnostics come from `signs.text` of
+|vim.diagnostic.config()|.
+
+Highlight groups:                                   *hl-KagoStatuslineSection*
+    KagoStatuslineSection, KagoStatuslineMuted
+    KagoStatuslineModeNormal, KagoStatuslineModeInsert,
+    KagoStatuslineModeVisual, KagoStatuslineModeCommand,
+    KagoStatuslineModeReplace, KagoStatuslineModeTerminal,
+    KagoStatuslineModeOther
+    KagoStatuslineDiagError, KagoStatuslineDiagWarn,
+    KagoStatuslineDiagInfo, KagoStatuslineDiagHint
+
+==============================================================================
+Terminal                                                       *kago-terminal*
+
+One terminal in a floating window that keeps running while it is hidden. >lua
+
+    local terminal = require('kago.terminal')
+    terminal.setup({ height_ratio = 0.85, width_ratio = 0.85 })
+    vim.keymap.set({ 'n', 't' }, '<C-t>', terminal.toggle)
+<
+                                                       *kago.terminal.setup()*
+setup({opts})   Changes the options given in {opts}. Both are optional:
+
+                `height_ratio`    (0.85) height as a part of the screen
+                `width_ratio`     (0.85) width as a part of the screen
+
+                                                      *kago.terminal.toggle()*
+toggle()        Shows or hides the terminal.
+
+In the terminal, <Esc> goes to Normal mode, where `q` hides the window.
+
+==============================================================================
+Yankring                                                       *kago-yankring*
+
+Remembers yanked and deleted text, and replaces the text just pasted with an
+older or newer entry. >lua
+
+    require('kago.yankring').setup({
+      max_size = 30,
+      mappings = {
+        paste_after = 'p',
+        paste_before = 'P',
+        paste_after_end = 'gp',
+        paste_before_end = 'gP',
+        cycle_prev = '<C-p>',
+        cycle_next = '<C-n>',
+        show = '<Leader>y',
+      },
+    })
+<
+                                                       *kago.yankring.setup()*
+setup({opts})   Starts recording. All fields are optional:
+
+                `max_size`    (30) number of entries to remember
+                `mappings`    keys, none by default:
+                  `paste_after`         like |p|
+                  `paste_before`        like |P|
+                  `paste_after_end`     like `paste_after`, and puts the
+                                      cursor on the end of the text
+                  `paste_before_end`    the same for `paste_before`
+                  `cycle_prev`          replace the text just pasted with the
+                                      newer entry
+                  `cycle_next`          the same with the older entry
+                  `show`                choose an entry to paste
+
+                                                        *kago.yankring.show()*
+show()          Chooses an entry with |vim.ui.select()| and pastes it.
+
+Yankring does not highlight the pasted text. The events |TextYankPost| and
+|TextPutPost| also cover its pastes: >lua
+
+    vim.api.nvim_create_autocmd({ 'TextYankPost', 'TextPutPost' }, {
+      callback = function()
+        vim.hl.hl_op({ timeout = 200 })
+      end,
+    })
+<
+==============================================================================
+Surround                                                       *kago-surround*
+
+Adds, deletes and replaces brackets, quotes and other single characters around
+text. Can be repeated with |.|. >lua
+
+    require('kago.surround').setup({
+      mappings = { add = 'sa', delete = 'sd', replace = 'sr' },
+    })
+<
+                                                       *kago.surround.setup()*
+setup({opts})   `mappings` has the keys, none by default:
+
+                `add`         followed by a motion and a character. In Visual
+                            mode, followed by a character.
+                `delete`      followed by the character to delete
+                `replace`     followed by the old and the new character
+
+An opening bracket adds a space inside, a closing one does not.
+
+==============================================================================
+Pairs                                                             *kago-pairs*
+
+Inserts the closing bracket or quote. >lua
+
+    require('kago.pairs').setup({
+      mappings = {
+        pairs = { ['('] = ')', ['['] = ']', ['{'] = '}' },
+        quotes = { '"', "'", '`' },
+        backspace = { '<BS>', '<C-h>' },
+        cr = '<CR>',
+      },
+    })
+<
+                                                          *kago.pairs.setup()*
+setup({opts})   `mappings` has the keys, none by default. A second call
+                replaces the pairs and quotes of the first, but its keys stay
+                mapped.
+
+                `pairs`       opening brackets with their closing ones
+                `quotes`      quotes
+                `backspace`   keys that delete both sides of an empty pair
+                `cr`          key that opens an empty pair over three lines,
+                            and closes a Markdown code fence
+
+==============================================================================
+Replace                                                         *kago-replace*
+
+An operator that replaces text with a register. >lua
+
+    require('kago.replace').setup({ mappings = { replace = 'R' } })
+<
+                                                        *kago.replace.setup()*
+setup({opts})   `mappings` has one key, `replace`, none by default. It is
+                followed by a motion, and takes a register before it, see
+                |quote|. In Visual mode it replaces the selection, always with
+                the unnamed register.
+
+ vim:tw=78:ts=8:noet:ft=help:norl:

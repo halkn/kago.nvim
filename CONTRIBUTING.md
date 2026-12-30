@@ -1,7 +1,7 @@
 # Contributing
 
-The [README integration model](README.md#integration-model) describes the behavior users can rely
-on. [Repository guidance](AGENTS.md) contains the design and verification rules for changes.
+[`doc/kago.txt`](doc/kago.txt) and [`doc/kago-distro.txt`](doc/kago-distro.txt) describe the
+behavior users can rely on. [Repository guidance](AGENTS.md) contains the design and verification rules for changes.
 
 ## Local checks
 
@@ -41,6 +41,10 @@ of the plugins of `kago.distro` for static analysis, so the lint task does not r
 
 `tests/boundaries_spec.lua` covers global integration ownership, and
 `tests/independence_spec.lua` checks that requiring a module does not load unrelated modules.
+
+`tests/help_spec.lua` runs the examples in `doc/` and compares the options, mappings, servers, plugins
+and parsers listed in `doc/kago-distro.txt` with those that `setup()` sets. Update the help together
+with the code.
 
 `tests/distro_spec.lua` checks that installing the plugin does not start `kago.distro`. The
 distribution itself is tested in `distro/tests/`, in one Neovim that has called its `setup()`, and

@@ -1,11 +1,12 @@
 # kago.distro の設計
 
-対象は `lua/kago/distro/` と `distro/`。使い方は [README](../README.md#distribution)、テストの実行は
+対象は `lua/kago/distro/` と `distro/`。使い方・既定値・利用者への約束は
+[`doc/kago-distro.txt`](../doc/kago-distro.txt)、テストの実行は
 [Contributing](../CONTRIBUTING.md#tests) を参照する。
 
 ## 置き場所
 
-利用者は作者 1 人で、作者の dotfiles から呼ぶ。設定は次のどれかに置き、同じものを 2 か所に書かない。
+作者が自分の dotfiles から呼ぶために作る。他の人も使えるが、既定値は作者の好みで決める。設定は次のどれかに置き、同じものを 2 か所に書かない。
 
 | 置き場所 | 置くもの |
 | --- | --- |
@@ -39,5 +40,6 @@ filetype ごとの設定も、利用者の設定を `init.lua` 1 ファイルで
 
 - distro はこのリポジトリに置き、独立したリポジトリや dotfiles には置かない。版を dotfiles の lockfile で固定でき、
   distro が壊れても dotfiles の設定だけで起動できるため。lockfile を更新する往復が負担になったら見直す
-- plugin の一覧の上書き、言語ごとの追加セット、互換性の保証は、利用者が複数
-  いるときに要る仕組みなので作らない
+- plugin の一覧の上書きと言語ごとの追加セットは、利用者が複数いるときに要る仕組みなので作らない
+- 互換性を約束するのは、`setup()`・`status`・autocmd の group 名・上書きの手段だけにする（`:help kago-distro-contract`）。
+  既定値まで約束すると、作者の好みで変えられなくなるため
