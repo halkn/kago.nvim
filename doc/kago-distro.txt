@@ -1,0 +1,452 @@
+*kago-distro.txt*	A complete Neovim setup built on kago.nvim
+
+                                                                 *kago-distro*
+Contents ~
+
+    Setup                          |kago-distro-setup|
+    What you can rely on           |kago-distro-contract|
+    Customize                      |kago-distro-customize|
+    For AI agents                  |kago-distro-agents|
+    Defaults                       |kago-distro-defaults|
+      Options                      |kago-distro-options|
+      Mappings                     |kago-distro-mappings|
+      LSP mappings                 |kago-distro-lsp-mappings|
+      Commands and providers       |kago-distro-providers|
+      Autocommands                 |kago-distro-autocmds|
+      Filetypes                    |kago-distro-filetypes|
+      LSP servers                  |kago-distro-lsp|
+      Plugins                      |kago-distro-plugins|
+      Treesitter parsers           |kago-distro-parsers|
+
+==============================================================================
+Setup                                                      *kago-distro-setup*
+
+`kago.distro` is the author's own Neovim setup: options, mappings, completion,
+LSP, other plugins and every kago module, wired together. The modules are also
+available without it, see |kago.txt|.
+
+Requirements ~
+
+- The current stable Neovim. Older versions are not supported.
+- `git`, to install the plugins.
+- The `tree-sitter` CLI, a C compiler, `curl` and `tar`, to build parsers.
+- `rg` for the picker and |:grep|, `fd` for the filter of the explorer.
+- The LSP servers you want. They are not installed for you.
+- `gh`, signed in, for pull requests on GitHub in Atlas. To use Azure DevOps,
+  set $AZURE_DEVOPS_ORG_URL to the URL of your organization.
+
+Start ~
+
+Put this in your |init.lua|: >lua
+
+    vim.g.mapleader = ' '
+    vim.g.maplocalleader = ','
+    vim.pack.add({ { src = 'https://github.com/halkn/kago.nvim' } })
+    require('kago.distro').setup()
+    -- Your changes go here.
+<
+Set both leaders first, because the mappings use them. Call `setup()` while
+`init.lua` runs and not later, so that the explorer can take the place of
+|netrw|. |vim.pack| asks before it installs the other plugins.
+
+                                       *kago-distro-security* *kago-distro-uv*
+In a project with `uv.lock` or `.venv`, pyright and ruff run through `uv run`.
+This can execute code from the project as soon as you open a Python file in
+it. Open only projects you trust, or disable both servers.
+
+==============================================================================
+What you can rely on                                    *kago-distro-contract*
+
+This manual is the boundary between the distribution and your config. It has
+three levels.
+
+1. Promised ~
+
+                                                         *kago.distro.setup()*
+- `require('kago.distro').setup()` starts everything and takes no options.
+  Until you call it, nothing happens. You may call it again.
+- `setup()` does not set |mapleader| or |maplocalleader|.
+- What you set after `setup()` wins, and so do the files in the `after/`
+  directory of your config. Every way in |kago-distro-customize| keeps
+  working.
+- A part that fails is reported and does not stop the others.
+                                                          *kago.distro.status*
+- `require('kago.distro').status` is a table with the result of the last
+  `setup()`: `done` is true when it ran to its end, and `failures` is a list
+  of strings, one for each part that failed.
+- The names of the autocommand groups in |kago-distro-autocmds|.
+- What the modules promise: |kago-contract|.
+
+2. Current defaults ~
+
+Everything under |kago-distro-defaults|: which options, keys, servers, plugins
+and parsers there are. They follow the author's taste and may change in any
+commit. This manual changes in the same commit. If you depend on one of them,
+set it yourself.
+
+3. Internal ~
+
+Everything else, above all `kago.distro._internal` and the files under
+`distro/`. Do not require, edit or copy them.
+
+Changes ~
+
+There are no numbered releases. The version you use is the commit in the
+|vim.pack-lockfile| of your config, which also pins the other plugins. A
+commit that breaks a promise of level 1 has a "!" before the colon of its
+subject, such as "feat!: ...". |vim.pack.update()| shows the subjects before
+it applies an update.
+
+==============================================================================
+Customize                                              *kago-distro-customize*
+
+Put your changes after `setup()`. What you set before it is overwritten,
+except for the leaders.
+
+There is no switch that turns off a plugin or a whole part. If you want only
+a few parts, use the modules in |kago.txt| instead.
+
+Options ~
+>lua
+    vim.o.updatetime = 1000
+<
+Mappings ~
+
+Replace a mapping by setting it again, or delete it: >lua
+
+    vim.keymap.set('n', '<Leader>/', require('kago.picker').grep)
+    vim.keymap.del('n', '<Leader>G')
+<
+The LSP mappings are local to the buffer and set when a server attaches, so
+change them in your own autocommand: >lua
+
+    vim.api.nvim_create_autocmd('LspAttach', {
+      callback = function(ev)
+        vim.keymap.set('n', 'gd', '<C-]>', { buf = ev.buf })
+      end,
+    })
+<
+Modules ~
+
+Call the `setup()` of a module again with the options you want to change: >lua
+
+    require('kago.picker').setup({ height_ratio = 0.5 })
+    require('kago.notify').setup({ display_ms = 1000 })
+<
+A second `setup()` adds the keys in its `mappings`, but does not delete the
+keys that the distribution has set. Delete those with |vim.keymap.del()|. Give
+`kago.pairs` its complete `mappings` again, because it forgets the old pairs.
+
+|vim.notify()|, |vim.ui.input()| and |vim.ui.select()| can be set again too.
+To keep the one that `setup()` replaces, save it before the call.
+
+Colors ~
+
+Choose another colorscheme: >lua
+
+    vim.cmd.colorscheme('habamax')
+<
+Change highlight groups. A colorscheme clears the groups you have set, so set
+them now and again each time one is loaded: >lua
+
+    local function set_highlights()
+      vim.api.nvim_set_hl(0, 'PickerMatch', { link = 'Search' })
+    end
+    set_highlights()
+    vim.api.nvim_create_autocmd('ColorScheme', { callback = set_highlights })
+<
+Autocommands ~
+
+Clear one by its group and event. This turns off formatting on save: >lua
+
+    vim.api.nvim_clear_autocmds({
+      group = 'kago_distro_lsp',
+      event = 'BufWritePre',
+    })
+<
+Filetypes ~
+
+Put settings for one filetype in `after/ftplugin/<filetype>.lua` of your
+config. The files in `ftplugin/` of your config run before those of the
+distribution.
+
+LSP servers ~
+
+Change a server, disable one, or add your own: >lua
+
+    vim.lsp.config('gopls', { settings = { gopls = { staticcheck = true } } })
+    vim.lsp.enable('ryl', false)
+
+    vim.lsp.config('rust_analyzer', {
+      cmd = { 'rust-analyzer' },
+      filetypes = { 'rust' },
+      root_markers = { 'Cargo.toml' },
+    })
+    vim.lsp.enable('rust_analyzer')
+<
+You can also put the changes in `after/lsp/<name>.lua` of your config. A file
+in `lsp/<name>.lua` loses to that of the distribution, which in turn loses to
+one from a plugin such as nvim-lspconfig.
+
+A function such as `on_init` is replaced and not added to. gopls and ruff use
+`on_init` to turn off formatting and hover.
+
+                                             *kago-distro-format_code_actions*
+The field `format_code_actions` in the config of a server is a list of code
+action kinds that are applied, in order, before formatting: >lua
+
+    vim.lsp.config('ruff', {
+      format_code_actions = { 'source.organizeImports.ruff' },
+    })
+<
+Inlay hints and code lenses are on for every server: >lua
+
+    vim.lsp.inlay_hint.enable(false)
+    vim.lsp.codelens.enable(false)
+<
+Plugins ~
+
+Add your own with |vim.pack.add()|. To change a plugin of the distribution,
+use its own API. Whether a second `setup()` keeps the settings of the first is
+up to the plugin. >lua
+
+    require('gitsigns').setup({ current_line_blame = true })
+<
+Treesitter highlighting starts in every buffer that has a parser. Install more
+parsers with nvim-treesitter: >vim
+
+    :TSInstall rust
+<
+Keep netrw ~
+
+The explorer turns off |netrw|. Turn it on again: >lua
+
+    vim.g.loaded_netrwPlugin = nil
+<
+==============================================================================
+For AI agents                                             *kago-distro-agents*
+
+If you are asked to change a Neovim config that uses the distribution:
+
+- Edit only the config of the user, `stdpath('config')`. The installed plugin
+  is overwritten by updates.
+- Use the ways in |kago-distro-customize|. Do not require
+  `kago.distro._internal`, and do not pass options to `setup()`.
+- Read |kago-distro-defaults| before you add a mapping, so that it does not
+  replace one by accident. `p`, `P`, `R` and <Tab> are among those in use.
+- `setup()` survives a part that fails, so a start without an error message
+  proves little. Check the status and the value you changed.
+
+This exits with 1 when a part failed or an error was raised while the config
+was loading. Add the name of a file to load the settings of its filetype too.
+Read the output as well, because an error in a scheduled callback does not
+change the exit code: >sh
+
+    nvim --headless -i NONE \
+      -c 'lua local ok, distro = pcall(require, "kago.distro")
+          local status = ok and distro.status or {}
+          if vim.v.errmsg ~= "" or not status.done
+            or #status.failures > 0 then
+            print(vim.v.errmsg, vim.inspect(status)) vim.cmd("1cquit")
+          end' \
+      -c 'qa!'
+<
+With `--headless`, |vim.pack| installs missing plugins without asking. Let the
+user start Neovim and approve them first, also after you have added one.
+
+This shows a mapping and where it was set: >sh
+
+    nvim --headless -V1 -i NONE -c 'verbose nmap <Leader>f' -c 'qa!'
+<
+==============================================================================
+Defaults                                                *kago-distro-defaults*
+
+These may change in any commit, see |kago-distro-contract|.
+
+------------------------------------------------------------------------------
+Options                                                  *kago-distro-options*
+
+    'autocomplete'    on, with 'complete' set to ".,w"
+    'background'      "dark"
+    'cmdheight'       0, with |ui2| showing messages in a window
+    'completeopt'     "menu,menuone,noselect,popup,fuzzy"
+    'grepprg'         "rg --vimgrep", if `rg` is installed
+    'laststatus'      3, set by Atlas
+    'shortmess'       adds "c"
+    'showmode'        off
+    'statusline'      |kago-statusline|
+    'termguicolors'   on
+    'updatetime'      250
+    'virtualedit'     "block,onemore"
+    'whichwrap'       "b,s,[,],<,>"
+
+The extensions `.gotmpl` and `.gohtml` get the filetype "gotmpl".
+
+------------------------------------------------------------------------------
+Mappings                                                *kago-distro-mappings*
+
+The first column has the modes, see |map-table|. <Leader> is for the whole
+editor, <LocalLeader> for the language of the buffer.
+
+Find and open ~
+    n     <Leader>f         picker: files
+    n     <Leader>b         picker: buffers
+    n     <Leader>G         picker: grep
+    n     <Leader>g         picker: changed files in git
+    n     <Leader>l         picker: lines of the buffer
+    n     <Leader>e         toggle the explorer
+    nt    <C-t>             toggle the terminal
+    n     <Tab>             next window. Also <C-i> in many terminals.
+    n     <S-Tab>           previous window
+
+Edit ~
+    nxo   <Leader>c         toggle comments, like |gc|
+    nx    sa                add a surrounding character
+    n     sd                delete a surrounding character
+    n     sr                replace a surrounding character
+    nx    R                 replace with a register
+    n     RR                |Replace-mode|, the default `R`
+    nx    p                 paste from the yank ring
+    nx    P                 paste before
+    nx    gp                paste, cursor on the end
+    nx    gP                paste before, cursor on the end
+    n     <C-p>             replace the pasted text with the newer entry
+    n     <C-n>             replace the pasted text with the older entry
+    n     <Leader>y         choose from the yank ring
+    nx    <C-a>             increment numbers, dates, booleans and weekdays
+    nx    <C-x>             decrement
+    nx    g<C-a>            no effect at present, because of a bug
+    nx    g<C-x>            no effect at present, because of a bug
+
+Insert mode ~
+    i     <Tab>             accept the completion, or jump in the snippet
+    i     <S-Tab>           previous completion, or jump back
+    i     <C-b>             left
+    i     <C-f>             right
+    i     <C-e>             end of the line, or close the completion menu
+    i     (                 insert the pair
+    i     )                 insert, or go over the closing bracket
+    i     [                 like (
+    i     ]                 like )
+    i     {                 like (
+    i     }                 like )
+    i     "                 insert the pair, or go over the closing quote
+    i     '                 like "
+    i     `                 like "
+    i     <BS>              delete, with both sides of an empty pair
+    i     <C-h>             like <BS>
+    i     <CR>              new line, and opens an empty pair
+
+Changes in git ~
+    n     ]c                next hunk, or next change in diff mode
+    n     [c                previous hunk or change
+    n     ]C                last hunk
+    n     [C                first hunk
+    n     <Leader>hs        stage the hunk
+    n     <Leader>hr        reset the hunk
+    n     <Leader>hp        preview the hunk
+    n     <Leader>ad        Atlas: diff of the uncommitted changes
+    n     <Leader>aD        Atlas: diff since the merge base with origin/HEAD
+    n     <Leader>ar        Atlas: review the pull request of the branch
+
+Diagnostics ~
+    n     <C-e>             show the diagnostics of the line
+    n     <LocalLeader>d    all diagnostics in the quickfix list
+
+------------------------------------------------------------------------------
+LSP mappings                                        *kago-distro-lsp-mappings*
+
+Set in a buffer when a server that supports the request attaches.
+
+    n     gd                go to the definition
+    n     gD                go to the declaration
+    n     <F2>              rename
+    n     <LocalLeader>s    symbols of the buffer
+    n     <LocalLeader>S    symbols of the workspace
+    n     <LocalLeader>c    code actions
+    n     <LocalLeader>f    format
+    i     <C-k>             signature help
+
+------------------------------------------------------------------------------
+Commands and providers                                 *kago-distro-providers*
+
+                                                              *:NotifyHistory*
+:NotifyHistory          Shows the notification history.
+
+|vim.ui.input()|, |vim.ui.select()| and |vim.notify()| are those of
+|kago-input|, |kago-picker| and |kago-notify|. |kago-explorer| takes the place
+of |netrw|. The plugins add commands of their own.
+
+------------------------------------------------------------------------------
+Autocommands                                            *kago-distro-autocmds*
+
+The names of the groups are promised, what they contain is not.
+
+`kago_distro`
+    |QuickFixCmdPost|   opens the quickfix window after |:make| and |:grep|
+    |TermOpen|          starts insert mode
+    |TextYankPost|, |TextPutPost|
+                      highlights the text
+
+`kago_distro_lsp`
+    |LspAttach|, |LspDetach|
+                      mappings and completion
+    |BufWritePre|       applies `format_code_actions` and formats the buffer
+    |CursorHold|, |CursorHoldI|
+                      highlights the references of the symbol
+    |CursorMoved|, |CursorMovedI|
+                      clears them
+
+`kago_distro_pack`
+    |PackChanged|       updates the parsers together with nvim-treesitter
+
+`kago_distro_treesitter`
+    |FileType|          starts treesitter highlighting
+
+------------------------------------------------------------------------------
+Filetypes                                              *kago-distro-filetypes*
+
+    gitcommit    spell checking on, with 'spelllang' set to "cjk,en"
+    help         opens on the right. <CR> follows a link, <BS> goes back and
+                 `q` closes the window.
+    qf           `q` closes the window
+
+------------------------------------------------------------------------------
+LSP servers                                                  *kago-distro-lsp*
+
+    pyright        Python
+    ruff           Python, without hover. Before formatting, also on save, it
+                   sorts the imports and applies every automatic fix, such as
+                   removing unused imports. See
+                   |kago-distro-format_code_actions|.
+    emmylua_ls     Lua
+    shuck          shell
+    rumdl          Markdown
+    ryl            YAML
+    gopls          Go, without formatting and staticcheck, which are left to
+                   golangci-lint
+    mise           TOML, if `mise` has the `lsp` command
+
+A server that is not installed is skipped, but Neovim reports missing Python
+servers. Completion comes from the server as you type, except in Markdown,
+which completes words from the buffers in windows.
+
+------------------------------------------------------------------------------
+Plugins                                                  *kago-distro-plugins*
+
+    emrearmagan/atlas.nvim              diffs and pull requests
+    lewis6991/gitsigns.nvim             git signs
+    monaqa/dial.nvim                    <C-a> and <C-x>
+    nvim-tree/nvim-web-devicons         icons
+    nvim-treesitter/nvim-treesitter     parsers
+    rebelot/kanagawa.nvim               colorscheme
+
+------------------------------------------------------------------------------
+Treesitter parsers                                       *kago-distro-parsers*
+
+Installed at the start when they are missing, in addition to those that
+Neovim bundles:
+
+    bash go gomod gosum gotmpl gowork json python toml yaml
+
+ vim:tw=78:ts=8:noet:ft=help:norl:

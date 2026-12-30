@@ -153,7 +153,7 @@ describe('source conventions', function()
         end
       end
     end
-    for _, path in ipairs({ 'README.md', 'CONTRIBUTING.md' }) do
+    for _, path in ipairs({ 'README.md', 'CONTRIBUTING.md', 'doc/kago.txt', 'doc/kago-distro.txt' }) do
       if read(path):find(japanese) then
         table.insert(problems, path)
       end
