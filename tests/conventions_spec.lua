@@ -185,4 +185,28 @@ describe('source conventions', function()
     end, names)
     expect_none(problems, 'Remove these. The author hardly writes JavaScript.')
   end)
+
+  it('kago.distro has no parsers that Neovim bundles', function()
+    local bundled = {}
+    for _, path in ipairs(vim.api.nvim_get_runtime_file('parser/*', true)) do
+      bundled[vim.fn.fnamemodify(path, ':t:r')] = true
+    end
+    assert(bundled.lua, 'the bundled parsers were not found')
+    local problems = vim.tbl_filter(function(name)
+      return bundled[name] ~= nil
+    end, require('kago.distro._internal.plugins.treesitter').parsers)
+    expect_none(
+      problems,
+      'Remove these from M.parsers. The parsers bundled with Neovim are enough.'
+    )
+  end)
+
+  it('kago.distro.setup() takes no arguments', function()
+    local info = assert(debug.getinfo(require('kago.distro').setup, 'u'))
+    assert(
+      info.nparams == 0 and not info.isvararg,
+      'Remove the parameters of setup(). Options serve several users, and the author is the only '
+        .. 'one. Change the value itself, or override it after setup().'
+    )
+  end)
 end)
