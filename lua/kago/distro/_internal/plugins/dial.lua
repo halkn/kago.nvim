@@ -18,8 +18,8 @@ function M.setup()
   })
   vim.keymap.set({ 'n', 'x' }, '<C-a>', '<Plug>(dial-increment)')
   vim.keymap.set({ 'n', 'x' }, '<C-x>', '<Plug>(dial-decrement)')
-  vim.keymap.set({ 'n', 'x' }, 'g<C-a>', 'g<Plug>(dial-increment)')
-  vim.keymap.set({ 'n', 'x' }, 'g<C-x>', 'g<Plug>(dial-decrement)')
+  vim.keymap.set({ 'n', 'x' }, 'g<C-a>', '<Plug>(dial-g-increment)')
+  vim.keymap.set({ 'n', 'x' }, 'g<C-x>', '<Plug>(dial-g-decrement)')
 end
 
 return M

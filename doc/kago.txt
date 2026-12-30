@@ -391,7 +391,7 @@ An operator that replaces text with a register. >lua
                                                         *kago.replace.setup()*
 setup({opts})   `mappings` has one key, `replace`, none by default. It is
                 followed by a motion, and takes a register before it, see
-                |quote|. In Visual mode it replaces the selection, always with
-                the unnamed register.
+                |quote|. In Visual mode it replaces the selection, and takes a
+                register in the same way.
 
  vim:tw=78:ts=8:noet:ft=help:norl:
