@@ -304,14 +304,17 @@ describe('picker', function()
       messages[#messages + 1] = msg
     end
     vim.fn.chdir(dir)
-    -- Execute-only keeps the directory usable as cwd while refusing to list it.
-    vim.uv.fs_chmod(dir, assert(tonumber('111', 8)))
+    -- Root can list any directory, so permissions cannot make this fail. vim.fs.dir calls fs_scandir.
+    local original_scandir = vim.uv.fs_scandir
+    vim.uv.fs_scandir = function()
+      return nil, 'EACCES: permission denied', 'EACCES'
+    end
     local ok, err = pcall(function()
       picker.open('tree')
       vim.wait(100)
       picker.close()
     end)
-    vim.uv.fs_chmod(dir, assert(tonumber('755', 8)))
+    vim.uv.fs_scandir = original_scandir
     vim.fn.chdir(cwd)
     vim.notify = original_notify
     assert(ok, err)
