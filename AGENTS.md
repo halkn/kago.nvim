@@ -15,6 +15,11 @@
 
 - 終了前に `mise run check` を通す。テスト環境と実行方法は [Contributing](CONTRIBUTING.md) を参照する。
 
+## 利用者との約束
+
+- 約束の範囲は `doc/kago.txt` の `kago-contract` と `doc/kago-distro.txt` の `kago-distro-contract` に書く。
+  これを破る commit は、type の後に `!` を付ける（例: `feat!: ...`）。利用者は更新の前にこの印だけを見る。
+
 ## 言語
 
 - commit メッセージと PR のタイトルは、英語の Conventional Commits の形にする。PR の本文は日本語で書く。
