@@ -315,8 +315,8 @@ Edit ~
     n     <Leader>y         choose from the yank ring
     nx    <C-a>             increment numbers, dates, booleans and weekdays
     nx    <C-x>             decrement
-    nx    g<C-a>            no effect at present, because of a bug
-    nx    g<C-x>            no effect at present, because of a bug
+    nx    g<C-a>            <C-a> that adds more on each line or repeat
+    nx    g<C-x>            the same for <C-x>
 
 Insert mode ~
     i     <Tab>             accept the completion, or jump in the snippet

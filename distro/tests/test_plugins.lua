@@ -102,4 +102,25 @@ T['dial toggles words that the default <C-a> does not know'] = function()
   assert(line == 'false 2027-01-01', line)
 end
 
+T['g<C-a> and g<C-x> make a sequence from a selection'] = function()
+  scratch({ '2026-12-31', '2026-12-31', '2026-12-31' })
+  feed('VGg<C-a>')
+  local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+  assert(vim.deep_equal(lines, { '2027-01-01', '2027-01-02', '2027-01-03' }), vim.inspect(lines))
+  feed('<Esc>ggVGg<C-x>')
+  lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+  assert(vim.deep_equal(lines, { '2026-12-31', '2026-12-31', '2026-12-31' }), vim.inspect(lines))
+end
+
+T['g<C-a> and g<C-x> add up when repeated with dot'] = function()
+  scratch({ '10' })
+  feed('g<C-a>')
+  feed('.')
+  assert(vim.api.nvim_get_current_line() == '13', vim.api.nvim_get_current_line())
+  scratch({ '10' })
+  feed('g<C-x>')
+  feed('.')
+  assert(vim.api.nvim_get_current_line() == '7', vim.api.nvim_get_current_line())
+end
+
 return T
