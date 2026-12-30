@@ -19,6 +19,14 @@ mise run fmt                          # apply Lua formatting
 
 `fmt-check`, `lint` and `test` are separate tasks too.
 
+`mise.lock` records the download URL and checksum of each tool for Linux x64 and Apple silicon. CI
+installs with `--locked`, so after changing a version in `mise.toml`, update the lockfile and commit
+both:
+
+```sh
+mise lock --platform linux-x64,macos-arm64
+```
+
 ## Tests
 
 Tests use [mini.test](https://github.com/nvim-mini/mini.test) with its Busted-style emulation inside
