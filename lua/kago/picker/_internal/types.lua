@@ -11,7 +11,8 @@
 ---@class kago.picker.Item
 ---@field text string
 ---@field display string?
----@field _match_pos integer[]?
+---@field _match_pos integer[]? 0-based characters of text
+---@field _shown_from integer? The byte of text where the end of display starts, unless it shows all of text
 ---@field buf integer?
 ---@field lnum integer?
 ---@field path string?
@@ -52,7 +53,6 @@
 ---@field on_accept_split fun(item: kago.picker.Item, split_cmd: kago.picker.Split, origin_buf: integer?)
 ---@field preview_file? fun(item: kago.picker.Item): string?, integer?
 ---@field update_preview? fun(item: kago.picker.Item, show: fun(path: string, lnum: integer?)): 'clear'|nil
----@field match_highlight_offset? fun(): integer
 
 ---@class kago.picker.SourceContext
 ---@field list_buf integer

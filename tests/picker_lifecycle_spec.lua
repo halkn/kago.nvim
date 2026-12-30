@@ -627,6 +627,35 @@ describe('picker source lifecycle', function()
     eq('third', drawn_matches()['first  second third'])
   end)
 
+  it('highlights only the matched characters among multibyte text', function()
+    local items = { '日本語abc', 'か\u{3099}き abc', '👨‍👩‍👧 abc' }
+    picker.ui_select(items, {}, function() end)
+    query('abc')
+    for _, row in ipairs(items) do
+      eq('abc', drawn_matches()[row], { fail_reason = 'wrong highlight in "' .. row .. '"' })
+    end
+    query('本語')
+    eq('本語', drawn_matches()['日本語abc'])
+  end)
+
+  it('filters, highlights and accepts an item containing NUL', function()
+    ---@type string?
+    local accepted
+    picker.ui_select({ 'alpha', 'be\0ta日本' }, {}, function(value)
+      accepted = value
+    end)
+    query('alp')
+    eq({ 'alpha' }, lines())
+    query('ta本')
+    -- Neovim draws the NUL as ^@ in a color of its own.
+    eq('^@ta本', drawn_matches()['be^@ta日本'])
+    query('\0')
+    eq({ 'be\0ta日本' }, lines())
+    vim.api.nvim_set_current_win(vim.fn.bufwinid(buffer_with_filetype('picker_prompt')))
+    vim.api.nvim_feedkeys(vim.keycode('A<CR>'), 'x', false)
+    eq('be\0ta日本', accepted)
+  end)
+
   it('leaves another buffer shown in the list window alone', function()
     open_numbered(200)
     query('entry')
@@ -653,5 +682,28 @@ describe('picker source lifecycle', function()
     eq(200, vim.api.nvim_win_get_cursor(vim.fn.bufwinid(list))[1])
     local rows = expect_every_row_matches('entry')
     assert(rows[#rows]:find('entry-0200.txt', 1, true))
+  end)
+
+  it('highlights only the matched characters of multibyte file names in the tree', function()
+    picker.open('tree')
+    finish(pending[1], 0, '資料/日本語abc.txt\n資料/会議/議事録.txt\n')
+    ---@param text string
+    ---@param name string
+    local function expect_match(text, name)
+      query(text)
+      for row, matched in pairs(drawn_matches()) do
+        if row:find(name, 1, true) then
+          eq(text:match('[^/]*$'), matched)
+          return
+        end
+      end
+      error('missing row: ' .. name)
+    end
+    expect_match('abc', '日本語abc.txt')
+    expect_match('本語', '日本語abc.txt')
+    -- Only the part of the match that is in the name has a place on the row.
+    expect_match('会議/議事', '議事録.txt')
+    query('\0')
+    shows('No matches')
   end)
 end)

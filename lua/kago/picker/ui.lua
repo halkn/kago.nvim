@@ -3,6 +3,17 @@ local M = {}
 local match_ns = vim.api.nvim_create_namespace('kago_picker_match')
 local status_ns = vim.api.nvim_create_namespace('kago_picker_status')
 
+-- A Lua string containing NUL becomes a Blob in Vim script. A line break takes the same one
+-- character and one byte, so positions in the result also hold for text.
+---@param text string
+---@return string
+local function without_nul(text)
+  if text:find('\0', 1, true) then
+    return (text:gsub('%z', '\n'))
+  end
+  return text
+end
+
 -- matchfuzzypos copies whatever it is given across the vimscript boundary, so it
 -- only ever sees the match text and an index back into the caller's items.
 ---@param items kago.picker.Item[]
@@ -17,9 +28,9 @@ function M.default_filter(items, query)
   end
   local keys = {}
   for i, item in ipairs(items) do
-    keys[i] = { text = item.text, index = i }
+    keys[i] = { text = without_nul(item.text), index = i }
   end
-  local result = vim.fn.matchfuzzypos(keys, query, { key = 'text' })
+  local result = vim.fn.matchfuzzypos(keys, without_nul(query), { key = 'text' })
   local matched, positions = result[1] or {}, result[2] or {}
   local filtered = {}
   for i, key in ipairs(matched) do
@@ -206,15 +217,20 @@ local function highlight_row(state, buf, row)
   if not item or not item._match_pos then
     return
   end
-  local source = state.source_def
-  local offset = source and source.match_highlight_offset and source.match_highlight_offset()
-    or (#(item.display or item.text) - #item.text)
+  local offset = #(item.display or item.text) - #item.text
+  local shown_from = item._shown_from or 0
+  local text = without_nul(item.text)
   for _, run in ipairs(adjacent_runs(item._match_pos)) do
-    pcall(vim.api.nvim_buf_set_extmark, buf, match_ns, row, offset + run.first, {
-      end_col = offset + run.last + 1,
-      hl_group = 'PickerMatch',
-      ephemeral = true,
-    })
+    -- matchfuzzypos counts characters and extmarks count bytes.
+    local first = math.max(vim.fn.byteidx(text, run.first), shown_from)
+    local last = vim.fn.byteidx(text, run.last + 1)
+    if first < last then
+      pcall(vim.api.nvim_buf_set_extmark, buf, match_ns, row, offset + first, {
+        end_col = offset + last,
+        hl_group = 'PickerMatch',
+        ephemeral = true,
+      })
+    end
   end
 end
 
