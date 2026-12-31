@@ -24,7 +24,10 @@ local function expect_none(problems, fix)
 end
 
 local sources = lua_files('lua')
-local all_lua = vim.iter({ sources, lua_files('distro'), lua_files('tests') }):flatten():totable()
+local all_lua = vim
+  .iter({ sources, lua_files('distro'), lua_files('tests'), lua_files('.claude/skills') })
+  :flatten()
+  :totable()
 
 describe('source conventions', function()
   it('finds the files to check', function()
