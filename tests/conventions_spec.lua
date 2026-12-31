@@ -205,8 +205,8 @@ describe('source conventions', function()
     local info = assert(debug.getinfo(require('kago.distro').setup, 'u'))
     assert(
       info.nparams == 0 and not info.isvararg,
-      'Remove the parameters of setup(). Options serve several users, and the author is the only '
-        .. 'one. Change the value itself, or override it after setup().'
+      'Remove the parameters of setup(). It promises to take no options, see '
+        .. ':help kago-distro-contract. Change the value itself, or override it after setup().'
     )
   end)
 end)
