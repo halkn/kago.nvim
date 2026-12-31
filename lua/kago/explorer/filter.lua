@@ -18,12 +18,14 @@ local input_ns = vim.api.nvim_create_namespace('kago_explorer_filter_input')
 ---@field input_win integer?
 ---@field input_buf integer?
 ---@field on_change fun(search: kago.explorer.Filter)
+---@field excluded? fun(path: string): boolean
 local Filter = {}
 Filter.__index = Filter
 
 ---@param on_change fun(search: kago.explorer.Filter)
+---@param excluded? fun(path: string): boolean Leaves a path out of the matches
 ---@return kago.explorer.Filter
-function M.new(on_change)
+function M.new(on_change, excluded)
   return setmetatable({
     query = '',
     root = '',
@@ -35,6 +37,7 @@ function M.new(on_change)
     generation = 0,
     input_tick = 0,
     on_change = on_change,
+    excluded = excluded,
   }, Filter)
 end
 
@@ -63,7 +66,7 @@ function Filter:match()
   for _, candidate in ipairs(self.candidates or {}) do
     local relative = candidate.path:sub(#self.root + (self.root == '/' and 1 or 2))
     local text = insensitive and vim.fn.tolower(relative) or relative
-    if text:find(query, 1, true) then
+    if text:find(query, 1, true) and not (self.excluded and self.excluded(candidate.path)) then
       self.matches[candidate.path] = true
       self.count = self.count + 1
       self.first = self.first or candidate.path
@@ -156,6 +159,12 @@ function Filter:scan()
   else
     fail(tostring(job))
   end
+end
+
+-- Applies a changed `excluded` to the paths that were already scanned.
+function Filter:rematch()
+  self:match()
+  self.on_change(self)
 end
 
 ---@param root string

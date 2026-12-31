@@ -233,6 +233,234 @@ describe('explorer git', function()
     explorer.close()
   end)
 
+  describe('ignored files', function()
+    local function lines()
+      return vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    end
+
+    -- The names below the root, in order, without markers and icons.
+    local function names()
+      local result = {}
+      for _, line in ipairs(vim.list_slice(lines(), 2)) do
+        result[#result + 1] = line:match('(%S+)$')
+      end
+      return result
+    end
+
+    local function wait_names(expected)
+      vim.wait(10000, function()
+        return vim.deep_equal(names(), expected)
+      end)
+      eq(expected, names())
+    end
+
+    before_each(function()
+      -- What H and I show lasts as long as the tabpage.
+      vim.cmd('tabnew | tabonly')
+      for _, dir in ipairs({ 'cache', 'src' }) do
+        vim.fn.mkdir(root .. '/' .. dir, 'p')
+      end
+      for _, name in ipairs({
+        'cache/a.txt',
+        'src/a.txt',
+        'src/b.log',
+        'a.log',
+        'z.txt',
+        '.a.log',
+        '.a.txt',
+      }) do
+        vim.fn.writefile({}, root .. '/' .. name)
+      end
+      vim.fn.writefile({ 'cache/', '*.log' }, root .. '/.gitignore')
+    end)
+
+    it('are shown until I hides them, together with the hidden files of H', function()
+      command({ 'init', '-q' })
+      explorer.open({ root = root })
+      wait_names({ 'cache', 'src', 'a.log', 'z.txt' })
+      -- The git status has not arrived yet, so this also covers applying it afterwards.
+      feed('I')
+      wait_names({ 'src', 'z.txt' })
+      vim.api.nvim_win_set_cursor(0, { 2, 0 })
+      feed('l')
+      wait_names({ 'src', 'a.txt', 'z.txt' })
+      feed('H')
+      wait_names({ '.git', 'src', 'a.txt', '.a.txt', '.gitignore', 'z.txt' })
+      feed('I')
+      wait_names({
+        '.git',
+        'cache',
+        'src',
+        'a.txt',
+        'b.log',
+        '.a.log',
+        '.a.txt',
+        '.gitignore',
+        'a.log',
+        'z.txt',
+      })
+      feed('H')
+      wait_names({ 'cache', 'src', 'a.txt', 'b.log', 'a.log', 'z.txt' })
+    end)
+
+    it('are left out of the filter results and their count', function()
+      command({ 'init', '-q' })
+      explorer.open({ root = root })
+      feed('I')
+      feed('/a.<Esc>')
+      wait_names({ 'src', 'a.txt' })
+      assert(assert(lines()[1]):find('1 matches', 1, true), lines()[1])
+      assert(vim.api.nvim_get_current_line():find('a.txt', 1, true))
+      feed('I')
+      wait_names({ 'cache', 'a.txt', 'src', 'a.txt', 'a.log' })
+      assert(assert(lines()[1]):find('3 matches', 1, true), lines()[1])
+      feed('IH')
+      wait_names({ 'src', 'a.txt', '.a.txt' })
+    end)
+
+    it('follow a changed gitignore on refresh and keep the selection', function()
+      command({ 'init', '-q' })
+      explorer.open({ root = root })
+      feed('I')
+      wait_names({ 'src', 'z.txt' })
+      vim.api.nvim_win_set_cursor(0, { 3, 0 })
+      vim.fn.writefile({ 'src/' }, root .. '/.gitignore')
+      feed('u')
+      wait_names({ 'cache', 'a.log', 'z.txt' })
+      assert(vim.api.nvim_get_current_line():find('z.txt', 1, true))
+    end)
+
+    it('keep tracked files visible in a directory that matches an ignore pattern', function()
+      command({ 'init', '-q' })
+      vim.fn.writefile({}, root .. '/cache/tracked.txt')
+      command({ 'add', '-f', 'cache/tracked.txt' })
+      explorer.open({ root = root })
+      feed('I')
+      wait_names({ 'cache', 'src', 'z.txt' })
+      vim.api.nvim_win_set_cursor(0, { 2, 0 })
+      feed('l')
+      wait_names({ 'cache', 'tracked.txt', 'src', 'z.txt' })
+    end)
+
+    it('are hidden alike in the tree and the filter after git rm --cached', function()
+      command({ 'init', '-q' })
+      command({ 'add', '-f', 'cache/a.txt' })
+      command({
+        '-c',
+        'user.name=Explorer Test',
+        '-c',
+        'user.email=test@example.invalid',
+        'commit',
+        '-qm',
+        'fixture',
+      })
+      command({ 'rm', '-rq', '--cached', 'cache' })
+      explorer.open({ root = root })
+      feed('I')
+      wait_names({ 'src', 'z.txt' })
+      feed('/a.<Esc>')
+      wait_names({ 'src', 'a.txt' })
+      feed('/<C-u><Esc>')
+    end)
+
+    it('stay visible below a root that is ignored itself', function()
+      command({ 'init', '-q' })
+      vim.fn.mkdir(root .. '/cache/sub')
+      explorer.open({ root = root .. '/cache' })
+      feed('I')
+      vim.wait(10000, function()
+        return #vim.api.nvim_buf_get_extmarks(
+          0,
+          vim.api.nvim_get_namespaces().kago_explorer_git,
+          0,
+          -1,
+          {}
+        ) > 0
+      end)
+      eq({ 'sub', 'a.txt' }, names())
+      feed('/a.<Esc>')
+      wait_names({ 'a.txt' })
+      feed('/<C-u><Esc>')
+    end)
+
+    it('stay hidden when a later git status fails', function()
+      command({ 'init', '-q' })
+      explorer.open({ root = root })
+      feed('I')
+      wait_names({ 'src', 'z.txt' })
+      vim.fn.writefile({ 'broken' }, root .. '/.git/index')
+      local notify, failed = vim.notify, false
+      vim.notify = function()
+        failed = true
+      end
+      feed('u')
+      vim.wait(10000, function()
+        return failed
+      end)
+      vim.notify = notify
+      assert(failed, 'git status should have failed')
+      eq({ 'src', 'z.txt' }, names())
+    end)
+
+    it('do not make a save read the directories again', function()
+      command({ 'init', '-q' })
+      explorer.open({ root = root })
+      local sidebar = vim.api.nvim_get_current_win()
+      feed('I')
+      wait_names({ 'src', 'z.txt' })
+      local fetch_status, fetched = git.fetch, false
+      git.fetch = function(cwd, callback)
+        return fetch_status(cwd, function(...)
+          callback(...)
+          fetched = true
+        end)
+      end
+      local dir, reads = vim.fs.dir, 0
+      vim.fs.dir = function(...)
+        reads = reads + 1
+        return dir(...)
+      end
+      local ok, err = pcall(function()
+        vim.cmd('wincmd p')
+        vim.cmd.edit(root .. '/z.txt')
+        local function save()
+          fetched = false
+          vim.cmd('silent write')
+          assert(vim.wait(10000, function()
+            return fetched
+          end))
+        end
+        save()
+        eq(0, reads)
+        vim.fn.writefile({}, root .. '/new.log')
+        save()
+        assert(reads > 0, 'a new ignored file should update the list')
+        vim.api.nvim_set_current_win(sidebar)
+        eq({ 'src', 'z.txt' }, names())
+      end)
+      git.fetch, vim.fs.dir = fetch_status, dir
+      assert(ok, err)
+    end)
+
+    it('are unknown outside a repository, where I changes nothing', function()
+      local notify, messages = vim.notify, {}
+      vim.notify = function(message)
+        messages[#messages + 1] = message
+      end
+      local ok, err = pcall(function()
+        explorer.open({ root = root })
+        feed('I')
+        vim.wait(300)
+        eq({ 'cache', 'src', 'a.log', 'z.txt' }, names())
+        feed('/a.<Esc>')
+        wait_names({ 'cache', 'a.txt', 'src', 'a.txt', 'a.log' })
+      end)
+      vim.notify = notify
+      assert(ok, err)
+      eq({}, messages)
+    end)
+  end)
+
   it('cancels a repository lookup', function()
     local called = false
     local cancel = git.fetch(root, function()

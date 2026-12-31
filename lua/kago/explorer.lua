@@ -21,7 +21,8 @@ local preview = require('kago.explorer.preview')
 ---@field root string
 ---@field expanded table<string, boolean>
 ---@field entries kago.explorer.Entry[]
----@field hidden boolean
+---@field hidden boolean Whether dotfiles are shown
+---@field ignored boolean Whether files ignored by git are shown
 ---@field selected string
 ---@field win integer?
 ---@field buf integer?
@@ -77,15 +78,57 @@ local function update_preview(state)
 end
 
 ---@param state kago.explorer.State
+local function render(state)
+  state.entries = entries.collect(state, notify)
+  view.render(state)
+  remember(state)
+  update_preview(state)
+end
+
+---@param state kago.explorer.State
+local function render_ignored(state)
+  remember(state)
+  if state.filter then
+    state.filter:rematch()
+  else
+    render(state)
+  end
+end
+
+---@param statuses table<string, string>?
+---@return table<string, boolean>
+local function ignored_paths(statuses)
+  local paths = {}
+  for path, status in pairs(statuses or {}) do
+    if status == '!!' then
+      paths[path] = true
+    end
+  end
+  return paths
+end
+
+---@param state kago.explorer.State
 local function refresh_git(state)
   if state.git_cancel then
     state.git_cancel()
   end
   state.git_cancel = git.fetch(state.root, function(statuses, err)
     state.git_cancel = nil
-    state.git_status = statuses
+    local previous = state.git_status
+    -- A failure says nothing about the files, so it must not bring the ignored ones back.
+    if not err or state.ignored then
+      state.git_status = statuses
+    end
     if visible(state) then
-      view.render_git(state)
+      -- This also runs on every save, so read the directories only when the entries can differ.
+      if
+        state.ignored
+        or vim.deep_equal(ignored_paths(previous), ignored_paths(state.git_status))
+      then
+        view.render_git(state)
+      else
+        render_ignored(state)
+      end
     end
     if err then
       notify(err)
@@ -123,14 +166,6 @@ local function release(state)
 end
 
 ---@param state kago.explorer.State
-local function render(state)
-  state.entries = entries.collect(state, notify)
-  view.render(state)
-  remember(state)
-  update_preview(state)
-end
-
----@param state kago.explorer.State
 ---@param confirm fun(split_cmd?: kago.explorer.Split)
 local function open_filter(state, confirm)
   if not state.filter then
@@ -151,6 +186,8 @@ local function open_filter(state, confirm)
         state.filter_selected = nil
       end
       render(state)
+    end, function(path)
+      return entries.excluded(state, path)
     end)
   end
   local search = state.filter
@@ -322,6 +359,10 @@ local function build_actions(state)
       end
       render(state)
     end,
+    toggle_ignored = function()
+      state.ignored = not state.ignored
+      render_ignored(state)
+    end,
     refresh = function()
       remember(state)
       if state.preview then
@@ -363,7 +404,14 @@ function M.open(opts)
   local state = states[tab]
   local root = vim.fs.normalize(vim.fn.fnamemodify(opts and opts.root or vim.fn.getcwd(), ':p'))
   if not state then
-    state = { root = root, expanded = {}, entries = {}, hidden = false, selected = root }
+    state = {
+      root = root,
+      expanded = {},
+      entries = {},
+      hidden = false,
+      ignored = true,
+      selected = root,
+    }
     if not change_root(state, root) then
       return
     end
