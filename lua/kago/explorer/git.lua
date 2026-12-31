@@ -42,6 +42,23 @@ function M.status(statuses, path)
   end
 end
 
+-- Unlike `status`, this also finds a file that was removed from the index below an ignored directory,
+-- which has a status of its own.
+---@param statuses table<string, string?>
+---@param path string
+---@return boolean
+function M.ignored(statuses, path)
+  if statuses[path] == '!!' then
+    return true
+  end
+  for parent in vim.fs.parents(path) do
+    if statuses[parent] == '!!' then
+      return true
+    end
+  end
+  return false
+end
+
 ---@param root string
 ---@param output string
 ---@return table<string, string>
