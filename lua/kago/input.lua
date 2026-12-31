@@ -39,7 +39,8 @@ function M.input(opts, on_confirm)
   opts = opts or {}
   on_confirm = on_confirm or function() end
   local prompt = (opts.prompt or 'Input'):gsub('%s*:%s*$', '')
-  local default = opts.default or ''
+  -- The buffer has one line, and vim.ui.input puts a space for each line break too.
+  local default = (opts.default or ''):gsub('[\r\n]', ' ')
   -- Opened from Insert mode, <C-o> (ni*) or Terminal mode, the input must not end that mode.
   local mode = vim.api.nvim_get_mode().mode
   local keep_insert = mode:find('^[iRt]') ~= nil or mode:find('^ni') ~= nil

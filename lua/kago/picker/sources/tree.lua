@@ -2,6 +2,7 @@ local file_open = require('kago.picker._internal.open')
 local icons = require('kago.picker.icons')
 local picker_win = require('kago.picker.window')
 local rg = require('kago.picker._internal.rg')
+local ui = require('kago.picker.ui')
 
 ---@class kago.picker.TreeSource: kago.picker.Source
 local source = {
@@ -88,6 +89,7 @@ local function make_item(node, depth, expanded)
   return {
     text = node.path,
     display = string.rep('  ', depth) .. marker .. node.name,
+    _shown_from = #node.path - #node.name,
     _tree_node = node,
   }
 end
@@ -109,29 +111,12 @@ local function flatten()
   return items
 end
 
----@param item kago.picker.Item
----@param node kago.picker.TreeNode
----@param path_positions integer[]
----@return integer[]
-local function name_positions_in_display(item, node, path_positions)
-  local name_start = #node.path - #node.name
-  local shift = #item.display - #node.path
-  local positions = {}
-  for _, pos in ipairs(path_positions) do
-    if pos >= name_start then
-      table.insert(positions, pos + shift)
-    end
-  end
-  return positions
-end
-
 ---@param files kago.picker.Item[]
 ---@param query string
 ---@return kago.picker.Item[] items
 ---@return integer match_count
 local function build_filtered(files, query)
-  local result = vim.fn.matchfuzzypos(files, query, { key = 'text' })
-  local matched, positions = result[1] or {}, result[2] or {}
+  local matched = ui.default_filter(files, query)
   local root = { name = '.', path = '.', is_dir = true, children = {} }
   ---@type table<string, kago.picker.TreeNode?>
   local nodes = {}
@@ -152,9 +137,9 @@ local function build_filtered(files, query)
     end
     return node
   end
-  for i, item in ipairs(matched) do
+  for _, item in ipairs(matched) do
     add(item.text, false)
-    path_positions[item.text] = positions[i]
+    path_positions[item.text] = item._match_pos
   end
 
   local items = {}
@@ -166,7 +151,7 @@ local function build_filtered(files, query)
       if child.is_dir then
         walk(child, depth + 1)
       else
-        item._match_pos = name_positions_in_display(item, child, path_positions[child.path] or {})
+        item._match_pos = path_positions[child.path]
       end
     end
   end
@@ -346,10 +331,6 @@ function source.update_preview(item, preview_file)
     return 'clear'
   end
   preview_file(item.text, nil)
-end
-
-function source.match_highlight_offset()
-  return 0
 end
 
 return source

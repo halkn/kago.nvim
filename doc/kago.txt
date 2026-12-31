@@ -206,7 +206,8 @@ input({opts}, {on_confirm})
 
     vim.ui.input = require('kago.input').input
 <
-<CR> confirms. <Esc>, <C-c> and leaving the window cancel.
+<CR> confirms. <Esc>, <C-c> and leaving the window cancel. Each line break
+in `default` becomes a space, as in |vim.ui.input()|.
 
 ==============================================================================
 Notify                                                           *kago-notify*

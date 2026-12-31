@@ -216,6 +216,19 @@ describe('input and notifications', function()
   it('confirms an empty input exactly once', input_reports_empty_confirm)
   it('keeps the input on one line when pressing <C-j>', input_ignores_ctrl_j)
   it('keeps a global <C-j> mapping working in the input', input_keeps_global_ctrl_j)
+  for keys, expected in pairs({ ['<CR>'] = { 'a b  c' }, ['<Esc>'] = {} }) do
+    it('opens with a default containing line breaks and closes once on ' .. keys, function()
+      local calls = {}
+      input.input({ default = 'a\nb\r\nc' }, function(value)
+        calls[#calls + 1] = { value }
+      end)
+      eq({ 'a b  c' }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+      eq({ 1, #'a b  c' }, vim.api.nvim_win_get_cursor(0))
+      feed('A' .. keys)
+      vim.wait(50)
+      eq({ expected }, calls)
+    end)
+  end
   it('disables autocomplete only in the input buffer', input_disables_autocomplete)
   it('cancels input and cleans up when leaving the window', input_cancels_when_window_is_left)
   it(
