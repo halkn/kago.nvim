@@ -40,6 +40,9 @@ mise x -- nvim --clean -l .claude/skills/verify-kago/drive.lua \
 
 待った結果にならなければ、そのときの画面と `FAILED:` を出して終了コード 1 で終わる。
 
+`f` や `Z` の後のように Neovim が次のキーを待つ間は、画面を読めないことがある。そのときは画面を出さず、
+`FAILED: Neovim waits for a key` だけで終わる。続きのキーまで `keys=` で送ってから `show` する。
+
 - キーの後は、固定の時間でなく `wait=`・`gone=`・`mode=`・`until=` で結果を待つ。`show` が待つのは画面が
   0.2 秒変わらなくなるまでなので、遅れて届く検索結果は `wait=` で待つ
 - 操作の前と後の両方で `show` を取り、報告にはその出力を貼る
@@ -59,11 +62,19 @@ mise x -- nvim --clean -l .claude/skills/verify-kago/drive.lua \
 
 不具合を直したときは、直す前の版で不具合が見えることも確かめる。
 
+`git` は他のコマンドとつながず、1 行ずつ別に実行する。hook がパイプや複数行の `git` を拒否する環境がある。
+`<dir>` は `mktemp -d` で作り、終わったら消す。
+
 ```sh
-old=$(mktemp -d)
-git archive <直す前の commit> | tar -x -C "$old"
-mise x -- nvim --clean -l .claude/skills/verify-kago/drive.lua --source="$old" ...
-rm -r "$old"
+git archive -o <dir>/old.tar <直す前の commit>
+```
+
+```sh
+tar -xf <dir>/old.tar -C <dir>
+```
+
+```sh
+mise x -- nvim --clean -l .claude/skills/verify-kago/drive.lua --source=<dir> ...
 ```
 
 ## kago.distro
@@ -94,5 +105,5 @@ mise x -- nvim --clean -n -u .claude/skills/verify-kago/init.lua
 `kago.distro` は次で起動する。plugin が無ければ、入れるかを聞く。
 
 ```sh
-env NVIM_APPNAME=nvim XDG_CONFIG_HOME="$PWD/.test-distro/config" XDG_DATA_HOME="$PWD/.test-distro/data" XDG_STATE_HOME="$PWD/.test-distro/state" XDG_CACHE_HOME="$PWD/.test-distro/cache" mise x -- nvim -n -i NONE --cmd 'let g:kago_verify_distro = v:true' -u .claude/skills/verify-kago/init.lua
+mise x -- env NVIM_APPNAME=nvim XDG_CONFIG_HOME="$PWD/.test-distro/config" XDG_DATA_HOME="$PWD/.test-distro/data" XDG_STATE_HOME="$PWD/.test-distro/state" XDG_CACHE_HOME="$PWD/.test-distro/cache" nvim -n -i NONE --cmd 'let g:kago_verify_distro = v:true' -u .claude/skills/verify-kago/init.lua
 ```
