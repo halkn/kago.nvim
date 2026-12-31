@@ -8,6 +8,7 @@ local win = require('kago.picker.window')
 vim.api.nvim_set_hl(0, 'PickerMatch', { link = 'Special', default = true })
 vim.api.nvim_set_hl(0, 'KagoPickerStatus', { link = 'Comment', default = true })
 vim.api.nvim_set_hl(0, 'KagoPickerError', { link = 'DiagnosticError', default = true })
+vim.api.nvim_set_hl(0, 'KagoPickerSelected', { link = 'Special', default = true })
 
 ---@class kago.picker.Config
 ---@field debounce_ms integer
@@ -144,10 +145,59 @@ local function accept(split_cmd)
   end
 end
 
+---@return string
+local function source_title()
+  local source = assert(state.source_def)
+  return source.title and source.title(state.source_opts) or source.name
+end
+
+---@param item kago.picker.Item
+---@return vim.quickfix.entry?
+local function quickfix_entry(item)
+  local to_quickfix = assert(assert(state.source_def).to_quickfix)
+  local entry = to_quickfix(item, state.origin_buf)
+  if entry and entry.text then
+    entry.text = ui.without_nul(entry.text)
+  end
+  return entry
+end
+
+-- The selected items, also those that the query hides, or else every item in the list.
+---@return kago.picker.Item[]
+local function items_to_send()
+  if next(state.selected) == nil then
+    return state.filtered
+  end
+  local source = assert(state.source_def)
+  return vim.tbl_filter(function(item)
+    return state.selected[item] ~= nil
+  end, source.search and state.filtered or state.all_items)
+end
+
+---@param entries vim.quickfix.entry[]
+local function send_to_quickfix(entries)
+  local query = ui.get_query(state)
+  local title = source_title() .. (query ~= '' and ': ' .. query or '')
+  M.close()
+  vim.fn.setqflist({}, ' ', { title = ui.without_nul(title), items = entries })
+  vim.cmd('botright copen')
+end
+
+local function toggle_selected()
+  local item = state.filtered[state.cursor_idx]
+  if not item or not assert(state.source_def).to_quickfix then
+    return
+  end
+  state.selected[item] = not state.selected[item] or nil
+  ui.render_selected(state)
+  ui.render_status(state)
+  move_cursor(1)
+end
+
 ---@param source kago.picker.Source
 ---@param title string?
 local function apply_window_decorations(source, title)
-  title = title or (source.title and source.title(state.source_opts)) or source.name
+  title = title or source_title()
   local prompt_win = state.prompt_win
   if prompt_win then
     pcall(vim.api.nvim_win_set_config, prompt_win, {
@@ -158,6 +208,8 @@ local function apply_window_decorations(source, title)
   local footer = source.footer
   local list_win = state.list_win
   if list_win then
+    -- A column that is always there keeps the items in place when the first one is selected.
+    vim.wo[list_win].signcolumn = source.to_quickfix and 'yes:1' or 'no'
     pcall(vim.api.nvim_win_set_config, list_win, {
       footer = footer and (' ' .. footer .. ' ') or nil,
       footer_pos = footer and 'right' or nil,
@@ -332,6 +384,7 @@ local function run_search(search, query)
   debounce(function()
     run_load(search, query, function(items)
       state.filtered = items
+      state.selected = {}
       refresh()
     end)
   end)
@@ -357,7 +410,8 @@ end
 
 ---@param source kago.picker.Source
 local function set_source_keymaps(source)
-  local opts = { silent = true, buf = state.prompt_buf }
+  -- A plugin may have global mappings that start with <C-g>, and those would delay this one.
+  local opts = { silent = true, buf = state.prompt_buf, nowait = true }
   for lhs, callback in pairs(source.keymaps or {}) do
     vim.keymap.set('i', lhs, function()
       callback(build_source_context())
@@ -463,17 +517,23 @@ local function set_prompt_keymaps()
 
   -- End Insert mode before the action: a callback that runs while it is still ending can neither start
   -- it again nor open another prompt in it.
+  ---@param name string
+  ---@param action fun()
+  ---@return fun()
+  local function leave_for(name, action)
+    local plug = '<Plug>(kago-picker-' .. name .. ')'
+    vim.keymap.set('n', plug, action, opts)
+    return function()
+      -- Each call inserts before pending typeahead, so <C-\><C-n> runs first. It must not be remapped.
+      vim.api.nvim_feedkeys(vim.keycode(plug), 'im', false)
+      vim.api.nvim_feedkeys(vim.keycode('<C-\\><C-n>'), 'in', false)
+    end
+  end
   ---@param lhs string
   ---@param name string
   ---@param action fun()
   local function map_leave(lhs, name, action)
-    local plug = '<Plug>(kago-picker-' .. name .. ')'
-    vim.keymap.set('n', plug, action, opts)
-    vim.keymap.set('i', lhs, function()
-      -- Each call inserts before pending typeahead, so <C-\><C-n> runs first. It must not be remapped.
-      vim.api.nvim_feedkeys(vim.keycode(plug), 'im', false)
-      vim.api.nvim_feedkeys(vim.keycode('<C-\\><C-n>'), 'in', false)
-    end, opts)
+    vim.keymap.set('i', lhs, leave_for(name, action), opts)
   end
   map_leave('<CR>', 'accept', accept)
   map_leave('<C-v>', 'vsplit', function()
@@ -491,6 +551,31 @@ local function set_prompt_keymaps()
   end)
   map_leave('<C-c>', 'close', M.close)
   vim.keymap.set('n', { '<Esc>', '<C-c>' }, M.close, opts)
+
+  vim.keymap.set('i', '<Tab>', function()
+    on_query_change()
+    toggle_selected()
+  end, opts)
+  ---@type vim.quickfix.entry[]
+  local entries = {}
+  local send = leave_for('quickfix', function()
+    send_to_quickfix(entries)
+  end)
+  vim.keymap.set('i', '<C-q>', function()
+    on_query_change()
+    -- While a search runs, the list still has the results of the previous query.
+    if state.loading or not assert(state.source_def).to_quickfix then
+      return
+    end
+    local items = items_to_send()
+    entries = vim.iter(items):map(quickfix_entry):totable()
+    if #entries > 0 then
+      send()
+    elseif #items > 0 then
+      vim.notify('quickfix list に送れる項目がありません', vim.log.levels.WARN)
+    end
+  end, opts)
+
   vim.keymap.set('i', '<C-b>', '<Left>', opts)
   vim.keymap.set('i', '<C-f>', '<Right>', opts)
   vim.keymap.set('i', '<C-a>', '<Home>', opts)

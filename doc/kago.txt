@@ -178,21 +178,33 @@ Keys ~
     <C-n>  <C-j>  <Down>    next item
     <C-p>  <C-k>  <Up>      previous item
     <Esc>  <C-c>    close. In the prompt of `tree`, <Esc> goes to the list.
-    <C-i>           `files`: also show ignored files
+    <Tab>           select the item, or undo that, and go to the next one
+    <C-q>           send the selected items to the |quickfix| list, or all
+                    items in the list when none is selected
+    <C-g>           `files`: also show ignored files
                     `git`: compare with the main branch instead of HEAD
     <C-t>           switch between `files` and `tree`
 
 In the list of `tree`, `l` opens and `h` closes a directory, <CR> does either,
 `/` and `i` go to the prompt, and `q` and <Esc> close the picker.
 
+<Tab> and <C-q> do nothing in `tree` and in |kago.picker.ui_select()|.
+Selected items stay selected while the query hides them, and <C-q> sends those
+too. Loading the items again drops the selection: a new query in `grep`, or
+<C-g>. <C-q> closes the picker and opens the quickfix window. It leaves out
+files that `git` lists as deleted, and does nothing while items are loading.
+
 The border of the list shows the number of matches and the total, or for
-`grep` only the number of results. Errors from `rg` and `git` appear in the
-list, or below the prompt when there are items to show.
+`grep` only the number of results. The number of selected items comes before
+it. Errors from `rg` and `git` appear in the list, or below the prompt when
+there are items to show.
 
 Highlight groups:  *hl-PickerMatch* *hl-KagoPickerStatus* *hl-KagoPickerError*
+                   *hl-KagoPickerSelected*
     PickerMatch           the matched characters
     KagoPickerStatus      "Loading..." and "No matches"
     KagoPickerError       errors
+    KagoPickerSelected    the mark of a selected item
 
 Filetypes: `picker_prompt`, `picker_list`.
 

@@ -25,6 +25,11 @@ function source.load(_, _, callback)
   return nil
 end
 
+function source.to_quickfix(item)
+  local buf = item.buf
+  return buf and vim.api.nvim_buf_is_valid(buf) and { bufnr = buf, valid = 1 } or nil
+end
+
 function source.on_accept(item)
   if item.buf then
     vim.api.nvim_set_current_buf(item.buf)

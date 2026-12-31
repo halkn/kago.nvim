@@ -6,9 +6,9 @@ local rg = require('kago.picker._internal.rg')
 local source = {
   name = 'files',
   use_preview = true,
-  footer = '<C-i>: toggle ignore | <C-t>: tree',
+  footer = '<C-g>: toggle ignore | <C-t>: tree',
   keymaps = {
-    ['<C-i>'] = function(ctx)
+    ['<C-g>'] = function(ctx)
       ctx.set_opt('no_ignore', not ctx.get_opt('no_ignore'))
       ctx.reload()
     end,
@@ -35,6 +35,10 @@ function source.load(config, opts, callback)
     end
     callback(items, err)
   end)
+end
+
+function source.to_quickfix(item)
+  return { filename = item.text, valid = 1 }
 end
 
 function source.on_accept(item)
