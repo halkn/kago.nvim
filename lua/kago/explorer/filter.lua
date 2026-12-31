@@ -15,6 +15,7 @@ local max_reads = 64
 ---@field error string?
 ---@field generation integer
 ---@field input_tick integer
+---@field reads (uv.uv_fs_t|false)[]
 ---@field input_win integer?
 ---@field input_buf integer?
 ---@field on_change fun(search: kago.explorer.Filter)
@@ -36,6 +37,7 @@ function M.new(on_change, excluded)
     loading = false,
     generation = 0,
     input_tick = 0,
+    reads = {},
     on_change = on_change,
     excluded = excluded,
   }, Filter)
@@ -77,6 +79,13 @@ end
 
 function Filter:cancel()
   self.generation = self.generation + 1
+  -- Reads that have not started would otherwise delay the next scan. A started one cannot be stopped.
+  for _, read in ipairs(self.reads) do
+    if read then
+      read:cancel()
+    end
+  end
+  self.reads = {}
   self.loading = false
 end
 
@@ -84,11 +93,13 @@ function Filter:scan()
   self:cancel()
   self.loading, self.error = true, nil
   local generation = self.generation
-  local root, hidden = self.root, self.hidden
+  local root, hidden, reads = self.root, self.hidden, self.reads
   ---@type kago.explorer.Node[]
   local candidates = {}
   local pending = { root }
   local reading = 0
+  -- Slots of `reads` to use again. A key per read would keep rehashing the table and double the scan time.
+  local free = {} ---@type integer[]
   local root_err ---@type string?
   local function finish()
     vim.schedule(function()
@@ -112,17 +123,20 @@ function Filter:scan()
       return
     end
     -- Yield between batches so that a directory with many entries does not block the editor.
-    for _ = 1, 1000 do
+    local budget = 1000
+    while budget > 0 do
       local name, kind = vim.uv.fs_scandir_next(entries)
       if not name then
         reading = reading - 1
         read_more()
         return
       end
+      budget = budget - 1
       if hidden or name:sub(1, 1) ~= '.' then
         local path = vim.fs.joinpath(dir, name)
         if not kind then
-          -- Some filesystems do not report the type with the name.
+          -- Some filesystems do not report the type with the name, and asking for it blocks.
+          budget = budget - 9
           local stat = vim.uv.fs_lstat(path)
           kind = stat and stat.type or 'unknown'
         end
@@ -150,7 +164,10 @@ function Filter:scan()
     while reading < max_reads and #pending > 0 do
       local dir = table.remove(pending) ---@type string
       reading = reading + 1
-      vim.uv.fs_scandir(dir, function(err, entries)
+      local slot = table.remove(free) or #reads + 1
+      reads[slot] = assert(vim.uv.fs_scandir(dir, function(err, entries)
+        reads[slot] = false
+        free[#free + 1] = slot
         if self.generation ~= generation then
           return
         end
@@ -162,7 +179,7 @@ function Filter:scan()
         root_err = dir == root and err or root_err
         reading = reading - 1
         read_more()
-      end)
+      end))
     end
     if reading == 0 then
       finish()

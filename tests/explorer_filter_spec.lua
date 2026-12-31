@@ -344,6 +344,25 @@ describe('explorer filter', function()
     )
   end)
 
+  it('renders a scan error of several lines on one line', function()
+    explorer.open({ root = root })
+    local buf = vim.api.nvim_get_current_buf()
+    local scandir = vim.uv.fs_scandir
+    vim.uv.fs_scandir = function(path, callback)
+      return scandir(path, function()
+        assert(callback)('scan failed\nsecond line\r')
+      end)
+    end
+    local ok, err = pcall(function()
+      feed('/target<Esc>')
+      assert(vim.wait(5000, function()
+        return assert(lines(buf)[1]):find('scan failed second line ', 1, true) ~= nil
+      end))
+    end)
+    vim.uv.fs_scandir = scandir
+    assert(ok, err)
+  end)
+
   it('discards stale scans after reload and disposal', function()
     local scandir = vim.uv.fs_scandir
     local pending = {}
@@ -352,6 +371,7 @@ describe('explorer filter', function()
       pending[#pending + 1] = function()
         scandir(path, callback)
       end
+      return { cancel = function() end }
     end
     local ok, err = pcall(function()
       f:reload(root, false)
