@@ -34,19 +34,6 @@ url = "https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25
 checksum = "sha256:335023043cbc9ad683a13b24eb79f709a370215daf53673276b9a9663df96504"
 url = "https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_ls-darwin-arm64.tar.gz"
 
-[[tools.fd]]
-version = "10.5.2"
-backend = "aqua:sharkdp/fd"
-specifiers = ["10.5.2"]
-
-[tools.fd."platforms.linux-x64"]
-checksum = "sha256:985e24041e9ef6e9a38e9e088743405dde23d7220aa96740f091862167d9ff28"
-url = "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz"
-
-[tools.fd."platforms.macos-arm64"]
-checksum = "sha256:81bf98a16d3d7230e4a9123fcede243d71ea31a577113476ed43f1cdf4773162"
-url = "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-aarch64-apple-darwin.tar.gz"
-
 [[tools."http:mini.test"]]
 version = "e0ef84ad615f8348f451ee29b1d220cb93f6946c"
 backend = "http:mini.test"

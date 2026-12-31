@@ -1,5 +1,6 @@
 local M = {}
 local input_ns = vim.api.nvim_create_namespace('kago_explorer_filter_input')
+local max_reads = 64
 
 ---@class kago.explorer.Filter
 ---@field query string
@@ -14,7 +15,6 @@ local input_ns = vim.api.nvim_create_namespace('kago_explorer_filter_input')
 ---@field error string?
 ---@field generation integer
 ---@field input_tick integer
----@field job vim.SystemObj?
 ---@field input_win integer?
 ---@field input_buf integer?
 ---@field on_change fun(search: kago.explorer.Filter)
@@ -77,10 +77,6 @@ end
 
 function Filter:cancel()
   self.generation = self.generation + 1
-  if self.job then
-    self.job:kill(15)
-    self.job = nil
-  end
   self.loading = false
 end
 
@@ -88,77 +84,91 @@ function Filter:scan()
   self:cancel()
   self.loading, self.error = true, nil
   local generation = self.generation
-  local args = {
-    'fd',
-    '--print0',
-    '--no-ignore',
-    '--color=never',
-    '--type',
-    'f',
-    '--type',
-    'd',
-    '--type',
-    'l',
-  }
-  if self.hidden then
-    args[#args + 1] = '--hidden'
-  end
-  local function fail(message)
-    self.loading, self.error, self.candidates = false, message, nil
-    self:match()
-    self.on_change(self)
-  end
-  local ok, job = pcall(vim.system, args, { cwd = self.root }, function(result)
+  local root, hidden = self.root, self.hidden
+  ---@type kago.explorer.Node[]
+  local candidates = {}
+  local pending = { root }
+  local reading = 0
+  local root_err ---@type string?
+  local function finish()
     vim.schedule(function()
       if self.generation ~= generation then
         return
       end
-      self.job = nil
-      if result.code ~= 0 then
-        fail((result.stderr or ''):match('[^\r\n]+') or 'fd failed')
+      table.sort(candidates, function(a, b)
+        return a.path < b.path
+      end)
+      self.loading, self.error = false, root_err
+      self.candidates = not root_err and candidates or nil
+      self:match()
+      self.on_change(self)
+    end)
+  end
+  local read_more ---@type fun()
+  ---@param dir string
+  ---@param entries uv.uv_fs_t
+  local function collect(dir, entries)
+    if self.generation ~= generation then
+      return
+    end
+    -- Yield between batches so that a directory with many entries does not block the editor.
+    for _ = 1, 1000 do
+      local name, kind = vim.uv.fs_scandir_next(entries)
+      if not name then
+        reading = reading - 1
+        read_more()
         return
       end
-      local paths = vim.split(result.stdout or '', '\0', { plain = true, trimempty = true })
-      local candidates = {}
-      local index = 1
-      local function collect()
+      if hidden or name:sub(1, 1) ~= '.' then
+        local path = vim.fs.joinpath(dir, name)
+        if not kind then
+          -- Some filesystems do not report the type with the name.
+          local stat = vim.uv.fs_lstat(path)
+          kind = stat and stat.type or 'unknown'
+        end
+        if kind == 'file' or kind == 'directory' or kind == 'link' then
+          candidates[#candidates + 1] = {
+            path = path,
+            name = name,
+            dir = kind == 'directory',
+            link = kind == 'link',
+          }
+        end
+        if kind == 'directory' then
+          pending[#pending + 1] = path
+        end
+      end
+    end
+    vim.defer_fn(function()
+      collect(dir, entries)
+    end, 0)
+  end
+  -- vim.fs.dir() would read on the main thread, where a slow directory blocks the editor and the screen
+  -- cannot update during the scan. A turn of the event loop costs more than reading a small directory, so
+  -- keep enough reads going to handle many of them in one turn.
+  function read_more()
+    while reading < max_reads and #pending > 0 do
+      local dir = table.remove(pending) ---@type string
+      reading = reading + 1
+      vim.uv.fs_scandir(dir, function(err, entries)
         if self.generation ~= generation then
           return
         end
-        -- Yield while resolving entry types so a large tree remains interruptible.
-        for _ = 1, 128 do
-          local relative = paths[index]
-          if not relative then
-            self.loading, self.candidates = false, candidates
-            table.sort(candidates, function(a, b)
-              return a.path < b.path
-            end)
-            self:match()
-            self.on_change(self)
-            return
-          end
-          index = index + 1
-          local path = vim.fs.joinpath(self.root, (relative:gsub('^%./', ''):gsub('/$', '')))
-          local stat = vim.uv.fs_lstat(path)
-          if stat then
-            candidates[#candidates + 1] = {
-              path = path,
-              name = vim.fs.basename(path),
-              dir = stat.type == 'directory',
-              link = stat.type == 'link',
-            }
-          end
+        if entries then
+          collect(dir, entries)
+          return
         end
-        vim.schedule(collect)
-      end
-      collect()
-    end)
-  end)
-  if ok then
-    self.job = job
-  else
-    fail(tostring(job))
+        -- An unreadable directory below the root only lacks its own entries.
+        root_err = dir == root and err or root_err
+        reading = reading - 1
+        read_more()
+      end)
+    end
+    if reading == 0 then
+      finish()
+    end
   end
+  read_more()
 end
 
 ---@param root string
