@@ -52,7 +52,16 @@ Set both leaders first, because the mappings use them. Call `setup()` while
                                        *kago-distro-security* *kago-distro-uv*
 In a project with `uv.lock` or `.venv`, pyright and ruff run through `uv run`.
 This can execute code from the project as soon as you open a Python file in
-it. Open only projects you trust, or disable both servers.
+it.
+
+rumdl, ryl and shuck run through `uv run` if `uv` is installed and the command
+is in `.venv/bin` of the project, and from `PATH` otherwise. The `.venv` is
+searched from the root of the server up to the root of the git repository. It
+is used as it is: after `uv.lock` changes, run `uv sync` and |:lsp-restart|.
+This executes the command from the project as soon as you open a Markdown,
+YAML or shell file in it.
+
+Open only projects you trust, or disable these servers.
 
 ==============================================================================
 What you can rely on                                    *kago-distro-contract*

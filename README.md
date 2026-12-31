@@ -67,7 +67,9 @@ It supports only the current stable Neovim, and installs other plugins with `vim
 first. The LSP servers and the tools to build parsers are up to you; see `:help kago-distro-setup`.
 
 In a project with `uv.lock` or `.venv`, pyright and ruff run through `uv run`, which can execute code
-from that project as soon as you open a Python file. Open only projects you trust.
+from that project as soon as you open a Python file. If rumdl, ryl or shuck is in the `.venv` of a
+project, that version runs too, when you open a Markdown, YAML or shell file. Open only projects you
+trust.
 
 The defaults follow the author's taste and may change in any commit. The ways to override them are
 kept stable:
