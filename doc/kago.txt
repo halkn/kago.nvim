@@ -41,7 +41,6 @@ use them:
 
     `git`    git status in Explorer, the `git` source of Picker
     `rg`     the `files`, `grep` and `tree` sources of Picker
-    `fd`     the path filter of Explorer
 
 Icons are optional. Explorer uses nvim-web-devicons when it is installed.
 Picker uses mini.icons, or else nvim-web-devicons.

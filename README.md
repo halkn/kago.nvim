@@ -36,7 +36,7 @@ register mappings, commands or provider replacements.
 | `kago.pairs` | Auto-pairing for brackets and quotes | `:help kago-pairs` |
 | `kago.replace` | Operator that replaces a motion range with a register | `:help kago-replace` |
 
-Some features need `git`, `rg` or `fd`; see `:help kago-requirements`. Icons from
+Some features need `git` or `rg`; see `:help kago-requirements`. Icons from
 [`mini.icons`](https://github.com/nvim-mini/mini.icons) or
 [`nvim-web-devicons`](https://github.com/nvim-tree/nvim-web-devicons) are optional.
 

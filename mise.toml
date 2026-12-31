@@ -1,6 +1,5 @@
 [tools]
-# Runtime dependencies of the explorer and picker under test.
-fd = "10.5.2"
+# Runtime dependency of the picker under test.
 ripgrep = "16.0.0"
 stylua = "2.7.0"
 # Keep both on the same version so that the editor and the lint task report the same diagnostics.

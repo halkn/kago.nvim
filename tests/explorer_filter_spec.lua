@@ -282,47 +282,115 @@ describe('explorer filter', function()
     end
   end)
 
-  it('renders process spawn errors in the sidebar', function()
-    local system = vim.system
+  it('finds directories, links and files without any executable', function()
+    vim.fn.mkdir(root .. '/find-empty')
+    vim.fn.mkdir(root .. '/closed/.find-dir')
+    vim.fn.writefile({}, root .. '/closed/.find-dir/find-inside')
+    vim.fn.writefile({}, root .. '/closed/find-file')
+    assert(vim.uv.fs_symlink('find-file', root .. '/closed/find-link'))
+    assert(vim.uv.fs_symlink('missing', root .. '/find-broken'))
+    local function found(search)
+      assert(vim.wait(5000, function()
+        return not search.loading
+      end))
+      eq(nil, search.error)
+      local kinds = {}
+      for _, node in ipairs(search.candidates) do
+        if search.matches[node.path] then
+          kinds[node.path:sub(#root + 2)] = node.dir and 'dir' or node.link and 'link' or 'file'
+        end
+      end
+      return kinds
+    end
+    local path = vim.env.PATH
+    vim.env.PATH = ''
+    local ok, err = pcall(function()
+      local search = filter.new(function() end)
+      search:reload(root, false)
+      search:set_query('find-')
+      local visible = {
+        ['find-empty'] = 'dir',
+        ['find-broken'] = 'link',
+        ['closed/find-file'] = 'file',
+        ['closed/find-link'] = 'link',
+      }
+      eq(visible, found(search))
+      search:reload(root, true)
+      eq(
+        vim.tbl_extend('error', visible, {
+          ['closed/.find-dir'] = 'dir',
+          ['closed/.find-dir/find-inside'] = 'file',
+        }),
+        found(search)
+      )
+      search:dispose()
+    end)
+    vim.env.PATH = path
+    assert(ok, err)
+  end)
+
+  it('renders scan errors in the sidebar', function()
+    local gone = root .. '/gone'
+    vim.fn.mkdir(gone)
+    explorer.open({ root = gone })
+    local buf = vim.api.nvim_get_current_buf()
+    vim.fn.delete(gone, 'd')
+    feed('/target<Esc>')
+    assert(
+      vim.wait(5000, function()
+        return assert(lines(buf)[1]):find('ENOENT', 1, true) ~= nil
+      end),
+      'a root that cannot be read should be reported'
+    )
+  end)
+
+  it('renders a scan error of several lines on one line', function()
     explorer.open({ root = root })
     local buf = vim.api.nvim_get_current_buf()
-    vim.system = function()
-      error('spawn failed\nsecond line\r')
+    local scandir = vim.uv.fs_scandir
+    vim.uv.fs_scandir = function(path, callback)
+      return scandir(path, function()
+        assert(callback)('scan failed\nsecond line\r')
+      end)
     end
-    local spawn_ok, spawn_err = pcall(function()
+    local ok, err = pcall(function()
       feed('/target<Esc>')
-      assert(assert(lines(buf)[1]):find('spawn failed second line ', 1, true))
+      assert(vim.wait(5000, function()
+        return assert(lines(buf)[1]):find('scan failed second line ', 1, true) ~= nil
+      end))
     end)
-    vim.system = system
-    explorer.close()
-    assert(spawn_ok, spawn_err)
+    vim.uv.fs_scandir = scandir
+    assert(ok, err)
   end)
 
   it('discards stale scans after reload and disposal', function()
-    local system = vim.system
+    local scandir = vim.uv.fs_scandir
     local pending = {}
-    vim.system = function(_, _, callback)
-      pending[#pending + 1] = callback
-      return { kill = function() end }
+    local f = filter.new(function() end)
+    vim.uv.fs_scandir = function(path, callback)
+      pending[#pending + 1] = function()
+        scandir(path, callback)
+      end
+      return { cancel = function() end }
     end
     local ok, err = pcall(function()
-      local f = filter.new(function() end)
       f:reload(root, false)
       f:set_query('target')
       f:reload(root .. '/closed', false)
-      pending[1]({ code = 0, stdout = 'target.lua\0' })
-      pending[2]({ code = 0, stdout = 'deep/Target.lua\0' })
-      assert(vim.wait(1000, function()
-        return not f.loading
-      end))
-      assert(f.count == 1 and f.matches[root .. '/closed/deep/Target.lua'])
-      f:reload(root, false)
-      f:dispose()
-      pending[3]({ code = 0, stdout = 'target.lua\0' })
-      vim.wait(50)
-      assert(f.candidates == nil and f.query == '', 'closed filter accepted a stale scan')
     end)
-    vim.system = system
+    vim.uv.fs_scandir = scandir
     assert(ok, err)
+    eq(2, #pending)
+    pending[2]()
+    assert(vim.wait(1000, function()
+      return not f.loading
+    end))
+    pending[1]()
+    vim.wait(50)
+    eq({ [root .. '/closed/deep/Target.lua'] = true }, f.matches)
+    f:reload(root, false)
+    f:dispose()
+    vim.wait(50)
+    assert(f.candidates == nil and f.query == '', 'closed filter accepted a stale scan')
   end)
 end)

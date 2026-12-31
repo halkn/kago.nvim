@@ -30,7 +30,7 @@ Requirements ~
 - The current stable Neovim. Older versions are not supported.
 - `git`, to install the plugins.
 - The `tree-sitter` CLI, a C compiler, `curl` and `tar`, to build parsers.
-- `rg` for the picker and |:grep|, `fd` for the filter of the explorer.
+- `rg` for the picker and |:grep|.
 - The LSP servers you want. They are not installed for you.
 - `gh`, signed in, for pull requests on GitHub in Atlas. To use Azure DevOps,
   set $AZURE_DEVOPS_ORG_URL to the URL of your organization.
