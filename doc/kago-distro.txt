@@ -54,10 +54,20 @@ In a project with `uv.lock` or `.venv`, pyright and ruff run through `uv run`.
 This can execute code from the project as soon as you open a Python file in
 it.
 
-rumdl, ryl and shuck run through `uv run` if `uv` is installed and the command
-is in `.venv/bin` of the project, and from `PATH` otherwise. The `.venv` is
-searched from the root of the server up to the root of the git repository. It
-is used as it is: after `uv.lock` changes, run `uv sync` and |:lsp-restart|.
+rumdl, ryl and shuck run in the version of the project, if it has one. The
+first of these that has the command is used:
+
+1. `.venv/bin`, through `uv run`, if `uv` is installed
+2. `node_modules/.bin`, where pnpm puts the commands, run directly
+3. `PATH`
+
+The first two are searched from the root of the server up to the root of the
+git repository. In a pnpm workspace, install the tools at the workspace root:
+a package's own are found only if a config file of the tool, such as
+`.rumdl.toml`, makes the package the root of the server.
+
+The project is used as it is and nothing is installed: after `uv.lock` or
+`pnpm-lock.yaml` changes, run `uv sync` or `pnpm install`, and |:lsp-restart|.
 This executes the command from the project as soon as you open a Markdown,
 YAML or shell file in it.
 

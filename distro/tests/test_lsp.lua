@@ -140,6 +140,40 @@ T['rumdl, ryl and shuck run from the .venv that has them'] = function()
   end)
 end
 
+T['rumdl, ryl and shuck run from the node_modules that has them'] = function()
+  with_tools({ 'uv', 'pnpm', 'rumdl', 'ryl', 'shuck' }, function(base, started)
+    local project = base .. '/project'
+    local package = project .. '/packages/a'
+    vim.fn.mkdir(project .. '/.git', 'p')
+    vim.fn.mkdir(package, 'p')
+    for _, name in ipairs(tools) do
+      local shared = vim.fs.joinpath(project, 'node_modules/.bin', name)
+      write_executable(shared)
+      assert_cmd(started(name, project), { shared, 'server' })
+      assert_cmd(started(name, package), { shared, 'server' })
+      -- A package of the workspace can have its own version.
+      local own = vim.fs.joinpath(package, 'node_modules/.bin', name)
+      write_executable(own)
+      assert_cmd(started(name, package), { own, 'server' })
+    end
+  end)
+end
+
+T['rumdl, ryl and shuck prefer .venv to node_modules, if uv is there to run it'] = function()
+  for _, has_uv in ipairs({ true, false }) do
+    with_tools(has_uv and { 'uv' } or {}, function(base, started)
+      local project = base .. '/project'
+      for _, name in ipairs(tools) do
+        local in_node_modules = vim.fs.joinpath(project, 'node_modules/.bin', name)
+        write_executable(in_node_modules)
+        write_executable(vim.fs.joinpath(project, '.venv/bin', name))
+        local got = started(name, project) or {}
+        assert(got[1] == (has_uv and 'uv' or in_node_modules), vim.inspect(got))
+      end
+    end)
+  end
+end
+
 T['rumdl, ryl and shuck run from PATH when the project does not have them'] = function()
   with_tools({ 'uv', 'rumdl', 'ryl', 'shuck' }, function(base, started)
     local plain, project = base .. '/plain', base .. '/outer/project'
@@ -148,8 +182,9 @@ T['rumdl, ryl and shuck run from PATH when the project does not have them'] = fu
     vim.fn.mkdir(project .. '/.venv/bin', 'p')
     vim.fn.writefile({}, project .. '/uv.lock')
     for _, name in ipairs(tools) do
-      -- Outside the repository, so it is not the environment of the project.
+      -- Outside the repository, so they do not belong to the project.
       write_executable(vim.fs.joinpath(base, 'outer/.venv/bin', name))
+      write_executable(vim.fs.joinpath(base, 'outer/node_modules/.bin', name))
       for _, root in ipairs({ plain, project }) do
         assert_cmd(started(name, root), { name, 'server' })
       end
