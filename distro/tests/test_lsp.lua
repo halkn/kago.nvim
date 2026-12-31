@@ -81,6 +81,100 @@ T['the Python servers run through uv in a uv project'] = function()
   assert(vim.deep_equal(got, { 'pyright-langserver', 'uv', 'ruff', 'uv' }), vim.inspect(got))
 end
 
+---@param path string
+local function write_executable(path)
+  vim.fn.mkdir(vim.fs.dirname(path), 'p')
+  vim.fn.writefile({ '#!/bin/sh' }, path)
+  assert(vim.uv.fs_chmod(path, 493))
+end
+
+-- Runs with a fake `uv` and the given commands as the whole of PATH, and records what each of the
+-- servers for prose and shell would start.
+---@param on_path string[]
+---@param run fun(base: string, started: fun(name: string, root: string?): string[]?)
+local function with_tools(on_path, run)
+  local rpc = require('vim.lsp.rpc') --[[@as table<string, any>]]
+  local original_start, original_path = rpc.start, vim.env.PATH
+  local base = vim.fn.tempname()
+  for _, name in ipairs(on_path) do
+    write_executable(vim.fs.joinpath(base, 'bin', name))
+  end
+  ---@type string[]?
+  local got
+  rpc.start = function(cmd)
+    got = cmd
+  end
+  vim.env.PATH = base .. '/bin'
+  local ok, err = pcall(run, base, function(name, root)
+    got = nil
+    local cmd = load_lsp(name).cmd --[[@as fun(dispatchers: table, config: table)]]
+    cmd({}, { root_dir = root })
+    return got
+  end)
+  rpc.start, vim.env.PATH = original_start, original_path
+  vim.fn.delete(base, 'rf')
+  assert(ok, err)
+end
+
+local tools = { 'rumdl', 'ryl', 'shuck' }
+
+---@param got string[]?
+---@param want string[]?
+local function assert_cmd(got, want)
+  assert(vim.deep_equal(got, want), vim.inspect({ got = got, want = want }))
+end
+
+T['rumdl, ryl and shuck run from the .venv that has them'] = function()
+  with_tools({ 'uv', 'rumdl', 'ryl', 'shuck' }, function(base, started)
+    local project = base .. '/project'
+    vim.fn.mkdir(project .. '/.git', 'p')
+    vim.fn.mkdir(project .. '/docs', 'p')
+    for _, name in ipairs(tools) do
+      write_executable(vim.fs.joinpath(project, '.venv/bin', name))
+      local venv = project .. '/.venv'
+      local want = { 'uv', 'run', '--no-config', '--no-project', '--python', venv, name, 'server' }
+      assert_cmd(started(name, project), want)
+      -- A config file further down makes that directory the root.
+      assert_cmd(started(name, project .. '/docs'), want)
+    end
+  end)
+end
+
+T['rumdl, ryl and shuck run from PATH when the project does not have them'] = function()
+  with_tools({ 'uv', 'rumdl', 'ryl', 'shuck' }, function(base, started)
+    local plain, project = base .. '/plain', base .. '/outer/project'
+    vim.fn.mkdir(plain, 'p')
+    vim.fn.mkdir(project .. '/.git', 'p')
+    vim.fn.mkdir(project .. '/.venv/bin', 'p')
+    vim.fn.writefile({}, project .. '/uv.lock')
+    for _, name in ipairs(tools) do
+      -- Outside the repository, so it is not the environment of the project.
+      write_executable(vim.fs.joinpath(base, 'outer/.venv/bin', name))
+      for _, root in ipairs({ plain, project }) do
+        assert_cmd(started(name, root), { name, 'server' })
+      end
+      assert_cmd(started(name, nil), { name, 'server' })
+    end
+  end)
+end
+
+T['rumdl, ryl and shuck run from PATH without uv'] = function()
+  with_tools(tools, function(base, started)
+    for _, name in ipairs(tools) do
+      write_executable(vim.fs.joinpath(base, 'project/.venv/bin', name))
+      assert_cmd(started(name, base .. '/project'), { name, 'server' })
+    end
+  end)
+end
+
+T['rumdl, ryl and shuck are skipped when they are not installed'] = function()
+  with_tools({ 'uv' }, function(base, started)
+    for _, name in ipairs(tools) do
+      assert_cmd(started(name, base), nil)
+    end
+  end)
+end
+
 T['mise attaches only when it has the lsp command'] = function()
   scratch({ '' })
   local lib = vim --[[@as table]]
