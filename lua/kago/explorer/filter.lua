@@ -161,12 +161,6 @@ function Filter:scan()
   end
 end
 
--- Applies a changed `excluded` to the paths that were already scanned.
-function Filter:rematch()
-  self:match()
-  self.on_change(self)
-end
-
 ---@param root string
 ---@param hidden boolean
 function Filter:reload(root, hidden)

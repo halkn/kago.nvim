@@ -88,11 +88,17 @@ end
 ---@param state kago.explorer.State
 local function render_ignored(state)
   remember(state)
-  if state.filter then
-    state.filter:rematch()
-  else
-    render(state)
+  local search = state.filter
+  if search and search.query ~= '' then
+    local empty = search.count == 0
+    search:match()
+    -- The query is the same, so also keep a selected parent directory of the results.
+    local kept = search.matches[state.selected] or (not empty and search.children[state.selected])
+    if not kept then
+      state.selected = search.first or state.root
+    end
   end
+  render(state)
 end
 
 ---@param statuses table<string, string>?
