@@ -281,6 +281,8 @@ function source.on_open(ctx)
   vim.keymap.set('n', '<C-t>', function()
     ctx.switch_source('files')
   end, opts)
+  -- Only the other sources can select. Here <Tab> would jump to another buffer in this window.
+  vim.keymap.set('n', { '<Tab>', '<C-q>' }, '<Nop>', opts)
 
   ctx.set_on_esc(enter_nav_mode)
 

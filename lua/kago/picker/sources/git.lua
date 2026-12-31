@@ -6,9 +6,9 @@ local icons = require('kago.picker.icons')
 local source = {
   name = 'git',
   use_preview = true,
-  footer = '<C-i>: toggle scope',
+  footer = '<C-g>: toggle scope',
   keymaps = {
-    ['<C-i>'] = function(ctx)
+    ['<C-g>'] = function(ctx)
       ctx.set_opt('scope', ctx.get_opt('scope') == 'branch' and 'worktree' or 'branch')
       ctx.reload()
     end,
@@ -216,6 +216,11 @@ function source.load(_, opts, callback)
     return load_branch(root, callback)
   end
   return load_worktree(root, callback)
+end
+
+---@param item kago.picker.GitItem
+function source.to_quickfix(item)
+  return vim.uv.fs_stat(item.path) and { filename = item.path, valid = 1 } or nil
 end
 
 ---@param item kago.picker.GitItem

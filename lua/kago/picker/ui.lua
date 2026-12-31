@@ -2,12 +2,15 @@ local M = {}
 
 local match_ns = vim.api.nvim_create_namespace('kago_picker_match')
 local status_ns = vim.api.nvim_create_namespace('kago_picker_status')
+local selected_ns = vim.api.nvim_create_namespace('kago_picker_selected')
+
+local SELECT_HINT = ' <Tab>: select | <C-q>: quickfix '
 
 -- A Lua string containing NUL becomes a Blob in Vim script. A line break takes the same one
 -- character and one byte, so positions in the result also hold for text.
 ---@param text string
 ---@return string
-local function without_nul(text)
+function M.without_nul(text)
   if text:find('\0', 1, true) then
     return (text:gsub('%z', '\n'))
   end
@@ -28,9 +31,9 @@ function M.default_filter(items, query)
   end
   local keys = {}
   for i, item in ipairs(items) do
-    keys[i] = { text = without_nul(item.text), index = i }
+    keys[i] = { text = M.without_nul(item.text), index = i }
   end
-  local result = vim.fn.matchfuzzypos(keys, without_nul(query), { key = 'text' })
+  local result = vim.fn.matchfuzzypos(keys, M.without_nul(query), { key = 'text' })
   local matched, positions = result[1] or {}, result[2] or {}
   local filtered = {}
   for i, key in ipairs(matched) do
@@ -123,6 +126,33 @@ local function wrap(lines, width)
   return wrapped
 end
 
+-- The select hint stays at the right end while a status comes and goes on the left.
+---@param state kago.picker.State
+---@param status string?
+---@param hl_group string?
+---@param width integer
+---@return [string, string?][]
+local function prompt_footer(state, status, hl_group, width)
+  local source = state.source_def
+  local hint = source and source.to_quickfix and SELECT_HINT or ''
+  if not status then
+    return { { hint } }
+  end
+  local text = ' ' .. elide_middle(status, width - 2) .. ' '
+  local gap = width - vim.api.nvim_strwidth(text) - vim.api.nvim_strwidth(hint)
+  if hint == '' or gap < 1 then
+    hint, gap = '', width - vim.api.nvim_strwidth(text)
+  end
+  return { { text, hl_group }, { ('─'):rep(gap), 'FloatBorder' }, { hint } }
+end
+
+---@param state kago.picker.State
+---@return string?
+local function selected_text(state)
+  local count = vim.tbl_count(state.selected)
+  return count > 0 and count .. ' selected' or nil
+end
+
 -- An empty list has room for the whole status. Next to items it goes below the prompt,
 -- because a line in the list would shift the rows that cursor_idx counts.
 ---@param state kago.picker.State
@@ -143,7 +173,8 @@ function M.render_status(state)
   vim.wo[win].cursorline = not empty
   if lines and empty then
     local height = vim.api.nvim_win_get_height(win)
-    local rows = wrap(vim.list_slice(lines, 1, height), vim.api.nvim_win_get_width(win))
+    local textoff = assert(vim.fn.getwininfo(win)[1]).textoff
+    local rows = wrap(vim.list_slice(lines, 1, height), vim.api.nvim_win_get_width(win) - textoff)
     local virt_lines = {}
     for i = 2, #rows do
       virt_lines[#virt_lines + 1] = { { rows[i], hl_group } }
@@ -156,19 +187,38 @@ function M.render_status(state)
   end
 
   local count = not idle and count_text(state, query) or nil
+  local selected = selected_text(state)
+  local title = selected and count and (selected .. ', ' .. count) or selected or count
   vim.api.nvim_win_set_config(win, {
-    title = count and (' ' .. count .. ' ') or '',
+    title = title and (' ' .. title .. ' ') or '',
     title_pos = 'right',
   })
   local prompt_win = state.prompt_win
   if prompt_win and vim.api.nvim_win_is_valid(prompt_win) then
-    ---@type string|[string, string?][]
-    local footer = ''
-    if lines and not empty then
-      local width = vim.api.nvim_win_get_width(prompt_win) - 2
-      footer = { { ' ' .. elide_middle(assert(lines[1]), width) .. ' ', hl_group } }
+    local width = vim.api.nvim_win_get_width(prompt_win)
+    local status = lines and not empty and lines[1] or nil
+    local footer = prompt_footer(state, status, hl_group, width)
+    vim.api.nvim_win_set_config(prompt_win, { footer = footer, footer_pos = 'right' })
+  end
+end
+
+---@param state kago.picker.State
+function M.render_selected(state)
+  local buf = state.list_buf
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  vim.api.nvim_buf_clear_namespace(buf, selected_ns, 0, -1)
+  if next(state.selected) == nil then
+    return
+  end
+  for i, item in ipairs(state.filtered) do
+    if state.selected[item] then
+      vim.api.nvim_buf_set_extmark(buf, selected_ns, i - 1, 0, {
+        sign_text = '+',
+        sign_hl_group = 'KagoPickerSelected',
+      })
     end
-    vim.api.nvim_win_set_config(prompt_win, { footer = footer, footer_pos = 'left' })
   end
 end
 
@@ -191,6 +241,7 @@ function M.render_list(state)
   vim.bo[state.list_buf].modifiable = true
   vim.api.nvim_buf_set_lines(state.list_buf, 0, -1, false, lines)
   vim.bo[state.list_buf].modifiable = false
+  M.render_selected(state)
   M.render_status(state)
 end
 
@@ -219,7 +270,7 @@ local function highlight_row(state, buf, row)
   end
   local offset = #(item.display or item.text) - #item.text
   local shown_from = item._shown_from or 0
-  local text = without_nul(item.text)
+  local text = M.without_nul(item.text)
   for _, run in ipairs(adjacent_runs(item._match_pos)) do
     -- matchfuzzypos counts characters and extmarks count bytes.
     local first = math.max(vim.fn.byteidx(text, run.first), shown_from)

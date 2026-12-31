@@ -51,6 +51,7 @@
 ---@field on_query_change fun(query: string, ctx: kago.picker.SourceContext)?
 ---@field on_accept fun(item: kago.picker.Item)
 ---@field on_accept_split fun(item: kago.picker.Item, split_cmd: kago.picker.Split, origin_buf: integer?)
+---@field to_quickfix? fun(item: kago.picker.Item, origin_buf: integer?): vim.quickfix.entry? Allows selecting several items. Returns nil for an item that has no place to jump to
 ---@field preview_file? fun(item: kago.picker.Item): string?, integer?
 ---@field update_preview? fun(item: kago.picker.Item, show: fun(path: string, lnum: integer?)): 'clear'|nil
 
