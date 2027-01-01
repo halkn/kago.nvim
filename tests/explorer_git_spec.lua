@@ -422,6 +422,40 @@ describe('explorer git', function()
       feed('/<C-u><Esc>')
     end)
 
+    it('are marked and hidden below a root that is a path through a symbolic link', function()
+      command({ 'init', '-q' })
+      vim.fn.mkdir(root .. '/cache/sub')
+      local link = root .. '-link'
+      assert(vim.uv.fs_symlink(root, link))
+      local ok, err = pcall(function()
+        local statuses = fetch(link)
+        eq('!!', statuses[link .. '/cache'])
+        eq(' ?', statuses[link .. '/src/a.txt'])
+        eq(' ?', statuses[link .. '/src'])
+        eq(' ?', statuses[link])
+        eq(' ?', fetch(link .. '/src')[link .. '/src/a.txt'])
+        -- An ignored directory above the root applies to it as well.
+        eq({ [link .. '/cache/sub'] = '!!' }, fetch(link .. '/cache/sub'))
+
+        explorer.open({ root = link })
+        feed('I')
+        wait_names({ 'src', 'z.txt' })
+        local marks = vim.api.nvim_buf_get_extmarks(
+          0,
+          vim.api.nvim_get_namespaces().kago_explorer_git,
+          0,
+          -1,
+          {}
+        )
+        eq(3, #marks)
+        feed('/a.<Esc>')
+        wait_names({ 'src', 'a.txt' })
+        feed('/<C-u><Esc>')
+      end)
+      vim.fn.delete(link)
+      assert(ok, err)
+    end)
+
     it('stay hidden when a later git status fails', function()
       command({ 'init', '-q' })
       explorer.open({ root = root })

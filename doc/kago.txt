@@ -128,8 +128,7 @@ uppercase letter.
 
 `I` applies to the filter results too. It goes by the git status of the root,
 so it has no effect outside a git repository, on files that only a submodule
-ignores, or while the root is a directory that git ignores or a path through a
-symbolic link.
+ignores, or while the root is a directory that git ignores.
 
 Filetypes: `kago-explorer`, `kago-explorer-filter`, `kago-explorer-preview`.
 

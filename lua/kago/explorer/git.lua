@@ -107,7 +107,30 @@ function M.parse(root, output)
   return statuses
 end
 
+-- Git reports real paths. Name those below `cwd` the way the caller does when it got there through a
+-- symbolic link.
+---@param statuses table<string, string>
 ---@param cwd string
+---@return table<string, string>
+local function below(statuses, cwd)
+  local real = vim.uv.fs_realpath(cwd)
+  if not real or real == cwd then
+    return statuses
+  end
+  local prefix = real == '/' and real or real .. '/'
+  ---@type table<string, string>
+  local result = {}
+  for path, status in pairs(statuses) do
+    if vim.startswith(path, prefix) then
+      result[vim.fs.joinpath(cwd, path:sub(#prefix + 1))] = status
+    end
+  end
+  -- The parents of `real` are not parents of `cwd`, so an ignored one has to be passed on.
+  result[cwd] = M.ignored(statuses, real) and '!!' or statuses[real]
+  return result
+end
+
+---@param cwd string The paths in `statuses` below it start with it, also when it is a symbolic link
 ---@param callback fun(statuses: table<string, string>, err?: string)
 ---@return fun()
 function M.fetch(cwd, callback)
@@ -154,7 +177,7 @@ function M.fetch(cwd, callback)
           callback({}, status.stderr ~= '' and status.stderr or 'git status failed')
           return
         end
-        callback(M.parse(root, status.stdout or ''))
+        callback(below(M.parse(root, status.stdout or ''), cwd))
       end)
     end)
   else
