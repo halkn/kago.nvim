@@ -216,6 +216,20 @@ describe('explorer', function()
     end)
   end)
 
+  it('shows a root with a newline in its path', function()
+    local odd = root .. '/a\nb'
+    vim.fn.mkdir(odd)
+    vim.fn.writefile({}, odd .. '/c.txt')
+    explorer.open({ root = odd })
+    eq(root .. '/a\\x0ab', vim.api.nvim_buf_get_lines(0, 0, 1, false)[1])
+    assert(find('c.txt'))
+    feed('<BS>')
+    eq(root, vim.api.nvim_buf_get_lines(0, 0, 1, false)[1])
+    assert(vim.api.nvim_get_current_line():find('a\\x0ab', 1, true))
+    feed('.')
+    eq(root .. '/a\\x0ab', vim.api.nvim_get_current_line())
+  end)
+
   it('opens files in splits of the editing window', function()
     vim.o.columns = 120
     for _, key in ipairs({ '<C-v>', '<C-x>' }) do
