@@ -1,6 +1,6 @@
 ---@type vim.lsp.Config
 return {
-  cmd = { 'shuck', 'server' },
+  cmd = require('kago.distro._internal.project_tool').cmd('shuck'),
   filetypes = { 'zsh', 'bash', 'sh' },
   root_markers = {
     '.shuck.toml',

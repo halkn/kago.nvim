@@ -16,6 +16,12 @@ function source.load(_, opts, callback)
   return nil
 end
 
+function source.to_quickfix(item, origin_buf)
+  if origin_buf and vim.api.nvim_buf_is_valid(origin_buf) then
+    return { bufnr = origin_buf, lnum = item.lnum, text = item.text }
+  end
+end
+
 function source.on_accept(item)
   if item.lnum then
     vim.api.nvim_win_set_cursor(0, { item.lnum, 0 })

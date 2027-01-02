@@ -1,6 +1,6 @@
 ---@type vim.lsp.Config
 local config = {
-  cmd = { 'rumdl', 'server' },
+  cmd = require('kago.distro._internal.project_tool').cmd('rumdl'),
   filetypes = { 'markdown' },
   root_markers = {
     '.rumdl.toml',

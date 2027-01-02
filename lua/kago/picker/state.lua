@@ -10,6 +10,7 @@ local M = {}
 ---@field source_def kago.picker.Source?
 ---@field all_items kago.picker.Item[]
 ---@field filtered kago.picker.Item[]
+---@field selected table<kago.picker.Item, true?>
 ---@field cursor_idx integer
 ---@field query string The query that the last change was handled for
 ---@field use_preview boolean
@@ -33,6 +34,7 @@ function M.new()
   return {
     all_items = {},
     filtered = {},
+    selected = {},
     cursor_idx = 1,
     query = '',
     use_preview = false,
@@ -47,6 +49,7 @@ function M.discard_items_and_loads(state)
   state.generation = state.generation + 1
   state.all_items = {}
   state.filtered = {}
+  state.selected = {}
   state.match_count = nil
   state.cursor_idx = 1
   state.loading = false

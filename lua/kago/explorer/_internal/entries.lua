@@ -1,4 +1,17 @@
 local M = {}
+local git = require('kago.explorer.git')
+
+-- Until the git status arrives, nothing is known to be ignored. Below a root that is ignored itself,
+-- everything is, and leaving it out would only show an empty tree.
+---@param state kago.explorer.State
+---@param path string
+---@return boolean
+function M.excluded(state, path)
+  return not state.ignored
+    and state.git_status ~= nil
+    and git.ignored(state.git_status, path)
+    and not git.ignored(state.git_status, state.root)
+end
 
 ---@param state kago.explorer.State
 ---@param on_error fun(err: string?)
@@ -23,9 +36,10 @@ function M.collect(state, on_error)
           on_error(err)
           return
         end
-        if state.hidden or name:sub(1, 1) ~= '.' then
+        local child = vim.fs.joinpath(path, name)
+        if (state.hidden or name:sub(1, 1) ~= '.') and not M.excluded(state, child) then
           children[#children + 1] = {
-            path = vim.fs.joinpath(path, name),
+            path = child,
             name = name,
             dir = kind == 'directory',
             link = kind == 'link',

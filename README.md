@@ -36,7 +36,7 @@ register mappings, commands or provider replacements.
 | `kago.pairs` | Auto-pairing for brackets and quotes | `:help kago-pairs` |
 | `kago.replace` | Operator that replaces a motion range with a register | `:help kago-replace` |
 
-Some features need `git`, `rg` or `fd`; see `:help kago-requirements`. Icons from
+Some features need `git` or `rg`; see `:help kago-requirements`. Icons from
 [`mini.icons`](https://github.com/nvim-mini/mini.icons) or
 [`nvim-web-devicons`](https://github.com/nvim-tree/nvim-web-devicons) are optional.
 
@@ -67,7 +67,9 @@ It supports only the current stable Neovim, and installs other plugins with `vim
 first. The LSP servers and the tools to build parsers are up to you; see `:help kago-distro-setup`.
 
 In a project with `uv.lock` or `.venv`, pyright and ruff run through `uv run`, which can execute code
-from that project as soon as you open a Python file. Open only projects you trust.
+from that project as soon as you open a Python file. If rumdl, ryl or shuck is in the `.venv` or
+`node_modules` of a project, that version runs too, when you open a Markdown, YAML or shell file. Open
+only projects you trust.
 
 The defaults follow the author's taste and may change in any commit. The ways to override them are
 kept stable:

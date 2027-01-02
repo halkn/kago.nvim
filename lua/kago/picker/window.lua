@@ -85,7 +85,8 @@ function M.create_windows(layout, use_preview)
   vim.wo[list_win].number = false
   vim.wo[list_win].relativenumber = false
   vim.wo[list_win].statusline = ' '
-  vim.wo[list_win].winhighlight = 'CursorLine:PmenuSel,CursorLineBg:PmenuSel'
+  vim.wo[list_win].winhighlight =
+    'CursorLine:PmenuSel,CursorLineBg:PmenuSel,CursorLineSign:PmenuSel,SignColumn:NormalFloat'
 
   return prompt_buf, prompt_win, list_buf, list_win, preview_buf, preview_win
 end

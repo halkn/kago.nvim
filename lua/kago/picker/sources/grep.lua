@@ -21,6 +21,14 @@ local function location(item)
   return path, line and math.floor(line)
 end
 
+function source.to_quickfix(item)
+  local path, lnum, col, text = item.text:match('^(.-):(%d+):(%d+):(.*)$')
+  local line, column = tonumber(lnum), tonumber(col)
+  if line and column then
+    return { filename = path, lnum = math.floor(line), col = math.floor(column), text = text }
+  end
+end
+
 function source.on_accept(item)
   local path, lnum = location(item)
   if path then
