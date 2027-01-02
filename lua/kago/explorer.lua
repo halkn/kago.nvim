@@ -49,6 +49,16 @@ local function visible(state)
     and vim.api.nvim_win_get_buf(state.win) == state.buf
 end
 
+-- The windows that show the sidebar in a tabpage. There are several after a :split in it.
+---@param buf integer
+---@param tab integer
+---@return integer[]
+local function sidebar_windows(buf, tab)
+  return vim.tbl_filter(function(win)
+    return vim.api.nvim_win_get_tabpage(win) == tab
+  end, vim.fn.win_findbuf(buf))
+end
+
 ---@param state kago.explorer.State
 local function current(state)
   if visible(state) then
@@ -471,7 +481,8 @@ function M.open(opts)
 end
 
 function M.close()
-  local state = states[vim.api.nvim_get_current_tabpage()]
+  local tab = vim.api.nvim_get_current_tabpage()
+  local state = states[tab]
   if not state then
     return
   end
@@ -481,11 +492,15 @@ function M.close()
   end
   remember(state)
   stop(state)
-  if #vim.api.nvim_tabpage_list_wins(0) == 1 then
+  local wins = sidebar_windows(assert(state.buf), tab)
+  -- Before closing, so that WinClosed does not move the sidebar to the next of these windows.
+  state.win, state.buf = nil, nil
+  if #vim.api.nvim_tabpage_list_wins(0) == #wins then
     vim.cmd('rightbelow vnew')
   end
-  vim.api.nvim_win_close(assert(state.win), false)
-  state.win, state.buf = nil, nil
+  for _, win in ipairs(wins) do
+    vim.api.nvim_win_close(win, false)
+  end
 end
 
 function M.toggle()
@@ -512,9 +527,21 @@ function M.setup()
   vim.api.nvim_create_autocmd('WinClosed', {
     group = group,
     callback = function(ev)
-      for _, state in pairs(states) do
-        if state and state.win == tonumber(ev.match) then
-          release(state)
+      local closed = tonumber(ev.match)
+      for tab, state in pairs(states) do
+        if state and state.win == closed then
+          -- The closed window is still listed here.
+          local other = vim.iter(sidebar_windows(assert(state.buf), tab)):find(function(win)
+            return win ~= closed
+          end)
+          if other then
+            if state.filter then
+              state.filter:close_input()
+            end
+            state.win = other
+          else
+            release(state)
+          end
         end
       end
     end,

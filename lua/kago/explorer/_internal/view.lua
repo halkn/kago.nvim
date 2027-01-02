@@ -18,6 +18,15 @@ local function icon_provider()
   end
 end
 
+-- A buffer line cannot hold a newline, and the other control characters would garble it.
+---@param name string
+---@return string
+local function printable(name)
+  return (name:gsub('[%c]', function(c)
+    return string.format('\\x%02x', c:byte())
+  end))
+end
+
 ---@param state kago.explorer.State
 function M.render_git(state)
   local buf = assert(state.buf)
@@ -58,7 +67,7 @@ end
 function M.render(state)
   local buf, win = assert(state.buf), assert(state.win)
   local entries = state.entries
-  local lines = { state.root }
+  local lines = { printable(state.root) }
   local search = state.filter
   local filtering = search and search.query ~= ''
   if search and filtering then
@@ -75,9 +84,7 @@ function M.render(state)
     if row > 1 then
       local expanded = filtering or state.expanded[entry.path]
       local marker = entry.dir and (expanded and '▾ ' or '▸ ') or '  '
-      local name = entry.name:gsub('[%c]', function(c)
-        return string.format('\\x%02x', c:byte())
-      end)
+      local name = printable(entry.name)
       local icon, hl
       if entry.dir then
         icon, hl = expanded and '' or '', 'Directory'

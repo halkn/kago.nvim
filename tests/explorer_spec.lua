@@ -166,6 +166,70 @@ describe('explorer', function()
     end
   end)
 
+  describe('split in two', function()
+    ---@return integer original, integer other
+    local function open_split()
+      explorer.open({ root = root })
+      local original = vim.api.nvim_get_current_win()
+      vim.cmd.split()
+      return original, vim.api.nvim_get_current_win()
+    end
+
+    before_each(function()
+      -- What H shows lasts as long as the tabpage.
+      vim.cmd('tabnew | tabonly')
+    end)
+
+    for _, closed in ipairs({ 'first', 'second' }) do
+      it('keeps working after the ' .. closed .. ' window is closed', function()
+        local original, other = open_split()
+        vim.api.nvim_win_close(closed == 'first' and original or other, false)
+        local left = closed == 'first' and other or original
+        vim.api.nvim_set_current_win(left)
+        feed('IuH')
+        assert(find('.hidden'), 'H should show the hidden files')
+        select('dir')
+        feed('l')
+        assert(find('empty'), 'l should expand the directory')
+        feed('/z.txt<Esc>')
+        assert(vim.wait(10000, function()
+          return assert(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]):find('1 matches', 1, true)
+            ~= nil
+        end))
+        eq(left, vim.api.nvim_get_current_win())
+        feed('q')
+        assert(not vim.api.nvim_win_is_valid(left), 'q should close the sidebar')
+      end)
+    end
+
+    it('closes both windows with q', function()
+      local original, other = open_split()
+      feed('q')
+      assert(not vim.api.nvim_win_is_valid(original) and not vim.api.nvim_win_is_valid(other))
+      -- Without another window, the tabpage gets an empty one.
+      open_split()
+      vim.cmd.only()
+      vim.cmd.split()
+      feed('q')
+      eq(1, #vim.api.nvim_tabpage_list_wins(0))
+      eq('', vim.bo.buftype)
+    end)
+  end)
+
+  it('shows a root with a newline in its path', function()
+    local odd = root .. '/a\nb'
+    vim.fn.mkdir(odd)
+    vim.fn.writefile({}, odd .. '/c.txt')
+    explorer.open({ root = odd })
+    eq(root .. '/a\\x0ab', vim.api.nvim_buf_get_lines(0, 0, 1, false)[1])
+    assert(find('c.txt'))
+    feed('<BS>')
+    eq(root, vim.api.nvim_buf_get_lines(0, 0, 1, false)[1])
+    assert(vim.api.nvim_get_current_line():find('a\\x0ab', 1, true))
+    feed('.')
+    eq(root .. '/a\\x0ab', vim.api.nvim_get_current_line())
+  end)
+
   it('opens files in splits of the editing window', function()
     vim.o.columns = 120
     for _, key in ipairs({ '<C-v>', '<C-x>' }) do
