@@ -15,11 +15,11 @@ emmylua_check = "github:EmmyLuaLs/emmylua-analyzer-rust"
 
 [tasks.fmt]
 description = "Apply Lua formatting"
-run = "stylua ."
+run = "stylua . .claude/skills"
 
 [tasks.fmt-check]
 description = "Check Lua formatting"
-run = "stylua --check ."
+run = "stylua --check . .claude/skills"
 
 [tasks.lint]
 description = "Run static analysis"

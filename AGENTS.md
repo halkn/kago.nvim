@@ -14,6 +14,7 @@
 ## 検証
 
 - 終了前に `mise run check` を通す。テスト環境と実行方法は [Contributing](CONTRIBUTING.md) を参照する。
+- キー操作か画面の表示を変えたら、[verify-kago](.claude/skills/verify-kago/SKILL.md) の手順で実際に操作して確かめる。
 
 ## 利用者との約束
 
